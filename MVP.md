@@ -35,7 +35,7 @@ Baseline load runs in the vulnerable zone: below capacity, but close to it (e.g.
 ## Definitions
 - **Goodput:** completed *tasks* per second (not requests).
 - **Baseline:** mean goodput over the 60 s before the burst.
-- **Recovered:** rolling 10 s goodput ≥ 90% of baseline.
+- **Recovered:** first time after burst end that rolling 10 s goodput ≥ 90% of baseline.
 - **Recovery time:** time from burst end until recovered.
 - **Metastable:** not recovered within 300 s (simulated) after the burst ends.
 - **Retry amplification:** requests sent ÷ unique requests.

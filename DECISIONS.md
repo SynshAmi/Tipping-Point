@@ -53,3 +53,11 @@ Format: decision · why · rejected alternatives.
 ### D13 — Output tokens not modeled in MVP
 - **Why:** keeps the token-accounting model simple for Stage 1; input/context growth already captures workload amplification. (Limitation: real providers also count output tokens toward TPM.)
 - **Rejected:** modeling separate input and output token distributions in MVP.
+
+### D14 — 10x scale (6,000 RPM / 7,000,000 TPM) to reduce Poisson noise
+- **Why:** at 1.6 tasks/s, a 10 s rolling window averages only 16 tasks so Poisson variance is large; 16 tasks/s (160 tasks per 10 s window) keeps baseline goodput smooth without changing utilization or per-request ratios.
+- **Rejected:** keeping 600 RPM where rolling goodput fluctuates noisily around the 90% recovery threshold.
+
+### D15 — Recovered = first crossing after burst end
+- **Why:** defines recovery unambiguously as the first time after burst end that rolling 10 s goodput >= 90% of baseline; random noise can only make recovery look earlier, never fake metastability.
+- **Rejected:** requiring sustained recovery over an additional window (adds another arbitrary parameter).

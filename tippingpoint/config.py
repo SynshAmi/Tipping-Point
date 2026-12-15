@@ -17,8 +17,8 @@ class Config:
     task_deadline_s: float = 60.0
 
     # Provider limits & latency
-    rpm_limit: int = 600
-    tpm_limit: int = 700_000
+    rpm_limit: int = 6000
+    tpm_limit: int = 7_000_000
     latency_base_s: float = 0.5
     latency_per_token_s: float = 0.0005
     reject_latency_s: float = 0.05

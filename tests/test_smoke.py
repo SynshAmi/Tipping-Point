@@ -31,7 +31,7 @@ def test_same_seed_produces_identical_random_numbers() -> None:
 
 def test_task_arrival_rate_derived_from_defaults() -> None:
     cfg = Config()
-    assert cfg.task_arrival_rate == pytest.approx(1.6)
+    assert cfg.task_arrival_rate == pytest.approx(16.0)
     assert cfg.burst_start_s == pytest.approx(120.0)
 
 
