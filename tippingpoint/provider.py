@@ -26,6 +26,8 @@ class Provider:
         self._tok_rate = config.tpm_limit / 60.0
         self._req_capacity = self._req_rate
         self._tok_capacity = self._tok_rate
+        self._req_floor = -float(config.rpm_limit)
+        self._tok_floor = -float(config.tpm_limit)
 
         self.req_tokens: float = self._req_capacity
         self.tok_tokens: float = self._tok_capacity
@@ -105,8 +107,8 @@ class Provider:
             return ProviderResponse(accepted=True, latency_s=latency, retry_after_s=None)
 
         if self.config.failed_costs_quota:
-            self.req_tokens -= 1.0
-            self.tok_tokens -= n_tokens
+            self.req_tokens = max(self._req_floor, self.req_tokens - 1.0)
+            self.tok_tokens = max(self._tok_floor, self.tok_tokens - n_tokens)
 
         self._record_429(now)
         return ProviderResponse(

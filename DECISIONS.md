@@ -65,3 +65,7 @@ Format: decision · why · rejected alternatives.
 ### D16 — Cooldown window reset option (`cooldown_resets_window`)
 - **Why:** Two cooldown variants modeled; current one (`cooldown_resets_window=False`) may self-lock; to be resolved by diagnostics/audit.
 - **Rejected:** hardcoding a single cooldown reset behavior before comparing both.
+
+### D17 — Debt floor = one minute of quota
+- **Why:** Unbounded debt was unrealistic; floor = one minute of quota (`-rpm_limit` and `-tpm_limit`).
+- **Rejected:** unbounded negative bucket balances under `failed_costs_quota`.

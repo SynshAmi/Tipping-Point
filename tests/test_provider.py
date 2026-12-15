@@ -71,6 +71,17 @@ def test_failed_costs_quota_allows_negative_balance() -> None:
     assert provider.req_tokens == pytest.approx(-5.0)
 
 
+def test_failed_costs_quota_respects_60s_debt_floor() -> None:
+    cfg = Config(rpm_limit=60, tpm_limit=60_000, failed_costs_quota=True)
+    provider = Provider(cfg)
+
+    for _ in range(150):
+        provider.try_acquire(0.0, n_tokens=1000)
+
+    assert provider.req_tokens == pytest.approx(-60.0)
+    assert provider.tok_tokens == pytest.approx(-60_000.0)
+
+
 def test_burst_disabled_keeps_full_capacity() -> None:
     cfg = Config(
         rpm_limit=6000,
