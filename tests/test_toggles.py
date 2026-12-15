@@ -7,67 +7,28 @@ import simpy
 
 from tippingpoint.agents import run_task
 from tippingpoint.config import Config
+from tippingpoint.engine import run_simulation
 from tippingpoint.policies import Naive
 from tippingpoint.provider import Provider
 from tippingpoint.run import main as run_main
 
 
-def test_key_cooldown_triggers_and_retriggers() -> None:
-    cfg = Config(
-        rpm_limit=60,  # 1 req/s, capacity=1
-        tpm_limit=100_000,
+def test_key_cooldown_rate_based_baseline_vs_burst() -> None:
+    no_burst = Config(
+        policy="sdk_default",
         key_cooldown=True,
-        key_cooldown_429_threshold=3,
-        key_cooldown_window_s=10.0,
-        key_cooldown_duration_s=5.0,
+        burst_enabled=False,
+        seed=42,
     )
-    provider = Provider(cfg)
+    assert run_simulation(no_burst)["summary"]["cooldown_time_s"] == 0.0
 
-    # 1 accepted + 3 rejected at t=0 -> triggers cooldown until t=5.0
-    assert provider.try_acquire(0.0, 100).accepted is True
-    for _ in range(3):
-        assert provider.try_acquire(0.0, 100).accepted is False
-
-    assert provider.cooldown_triggers == 1
-    assert provider.cooldown_until_s == 5.0
-
-    # Even after buckets refill at t=2.0, cooldown rejects everything
-    assert provider.try_acquire(2.0, 100).accepted is False
-    assert provider.try_acquire(3.0, 100).accepted is False
-    assert provider.try_acquire(4.0, 100).accepted is False
-
-    # Rejections during cooldown remain in window and re-trigger on next 429
-    # Drain at t=5.0: first succeeds, next is 429 -> window has >=3 429s -> re-triggers!
-    assert provider.try_acquire(5.0, 100).accepted is True
-    assert provider.try_acquire(5.0, 100).accepted is False
-    assert provider.cooldown_triggers == 2
-
-
-def test_key_cooldown_with_window_reset_does_not_self_retrigger() -> None:
-    cfg = Config(
-        rpm_limit=60,  # 1 req/s, capacity=1
-        tpm_limit=100_000,
+    with_burst = Config(
+        policy="sdk_default",
         key_cooldown=True,
-        key_cooldown_429_threshold=3,
-        key_cooldown_window_s=10.0,
-        key_cooldown_duration_s=5.0,
-        cooldown_resets_window=True,
+        burst_enabled=True,
+        seed=42,
     )
-    provider = Provider(cfg)
-
-    assert provider.try_acquire(0.0, 100).accepted is True
-    for _ in range(3):
-        assert provider.try_acquire(0.0, 100).accepted is False
-    assert provider.cooldown_triggers == 1
-
-    # During cooldown, rejections occur
-    assert provider.try_acquire(2.0, 100).accepted is False
-    assert provider.try_acquire(3.0, 100).accepted is False
-
-    # After cooldown ends at t=5.0, window is cleared so 1 rejection does not re-trigger
-    assert provider.try_acquire(5.0, 100).accepted is True
-    assert provider.try_acquire(5.0, 100).accepted is False
-    assert provider.cooldown_triggers == 1
+    assert run_simulation(with_burst)["summary"]["cooldown_time_s"] > 0.0
 
 
 def test_context_inflation_raises_tokens_per_call() -> None:

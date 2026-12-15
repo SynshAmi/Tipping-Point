@@ -69,3 +69,7 @@ Format: decision · why · rejected alternatives.
 ### D17 — Debt floor = one minute of quota
 - **Why:** Unbounded debt was unrealistic; floor = one minute of quota (`-rpm_limit` and `-tpm_limit`).
 - **Rejected:** unbounded negative bucket balances under `failed_costs_quota`.
+
+### D18 — Rate-based cooldown trigger; window-reset removed
+- **Why:** Absolute threshold didn't scale with 10x rates (fired at baseline); now rate-based (`429s / requests >= 0.5` with `min_requests >= 50` over 10 s). Window-reset option removed: no measured effect.
+- **Rejected:** absolute 429 count threshold and `cooldown_resets_window` toggle.

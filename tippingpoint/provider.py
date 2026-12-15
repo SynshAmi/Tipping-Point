@@ -33,7 +33,7 @@ class Provider:
         self.tok_tokens: float = self._tok_capacity
         self._last_refill_s: float = 0.0
 
-        self._429_timestamps: deque[float] = deque()
+        self._outcomes: deque[tuple[float, bool]] = deque()
         self.cooldown_until_s: float = 0.0
         self.cooldown_triggers: int = 0
         self.cooldown_time_s: float = 0.0
@@ -65,19 +65,23 @@ class Provider:
         )
         self._last_refill_s = now
 
-    def _record_429(self, now: float) -> None:
-        """Record a 429 for sliding-window key cooldown tracking."""
+    def _record_outcome(self, now: float, is_429: bool) -> None:
+        """Record request outcome for sliding-window rate-based key cooldown."""
         if not self.config.key_cooldown:
             return
         cutoff = now - self.config.key_cooldown_window_s
-        while self._429_timestamps and self._429_timestamps[0] < cutoff:
-            self._429_timestamps.popleft()
-        self._429_timestamps.append(now)
+        while self._outcomes and self._outcomes[0][0] < cutoff:
+            self._outcomes.popleft()
+        self._outcomes.append((now, is_429))
 
-        if (
-            now >= self.cooldown_until_s
-            and len(self._429_timestamps) >= self.config.key_cooldown_429_threshold
-        ):
+        if not is_429 or now < self.cooldown_until_s:
+            return
+
+        total = len(self._outcomes)
+        if total < self.config.key_cooldown_min_requests:
+            return
+        n_429 = sum(1 for _, rejected in self._outcomes if rejected)
+        if (n_429 / total) >= self.config.key_cooldown_429_fraction:
             self.cooldown_until_s = now + self.config.key_cooldown_duration_s
             self.cooldown_triggers += 1
             self.cooldown_time_s += max(
@@ -91,8 +95,6 @@ class Provider:
 
         if self.cooldown_until_s > 0.0 and now >= self.cooldown_until_s:
             self.cooldown_until_s = 0.0
-            if self.config.cooldown_resets_window:
-                self._429_timestamps.clear()
 
         in_cooldown = self.config.key_cooldown and now < self.cooldown_until_s
         can_pay = self.req_tokens >= 1.0 and self.tok_tokens >= n_tokens
@@ -100,6 +102,7 @@ class Provider:
         if not in_cooldown and can_pay:
             self.req_tokens -= 1.0
             self.tok_tokens -= n_tokens
+            self._record_outcome(now, is_429=False)
             latency = (
                 self.config.latency_base_s
                 + self.config.latency_per_token_s * n_tokens
@@ -110,7 +113,7 @@ class Provider:
             self.req_tokens = max(self._req_floor, self.req_tokens - 1.0)
             self.tok_tokens = max(self._tok_floor, self.tok_tokens - n_tokens)
 
-        self._record_429(now)
+        self._record_outcome(now, is_429=True)
         return ProviderResponse(
             accepted=False,
             latency_s=self.config.reject_latency_s,

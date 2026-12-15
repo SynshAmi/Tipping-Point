@@ -42,10 +42,10 @@ class Config:
     context_inflation: bool = False
     error_context_tokens: int = 100
     key_cooldown: bool = False
-    key_cooldown_429_threshold: int = 10
+    key_cooldown_429_fraction: float = 0.5
+    key_cooldown_min_requests: int = 50
     key_cooldown_window_s: float = 10.0
     key_cooldown_duration_s: float = 15.0
-    cooldown_resets_window: bool = False
 
     # Policy & determinism
     policy: str = "sdk_default"
