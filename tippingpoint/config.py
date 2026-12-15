@@ -14,12 +14,14 @@ class Config:
     calls_per_task: int = 5
     base_context_tokens: int = 500
     context_tokens_per_step: int = 300
+    task_deadline_s: float = 60.0
 
     # Provider limits & latency
     rpm_limit: int = 600
-    tpm_limit: int = 1_000_000
+    tpm_limit: int = 700_000
     latency_base_s: float = 0.5
     latency_per_token_s: float = 0.0005
+    reject_latency_s: float = 0.05
     retry_after_s: float = 5.0
 
     # Burst parameters
@@ -45,6 +47,26 @@ class Config:
 
     # Determinism
     seed: int = 42
+
+    def __post_init__(self) -> None:
+        required_duration = (
+            self.burst_start_s + self.burst_duration_s + self.metastable_timeout_s
+        )
+        if required_duration > self.total_duration_s:
+            raise ValueError(
+                f"total_duration_s ({self.total_duration_s}) must be >= "
+                f"burst_start_s + burst_duration_s + metastable_timeout_s ({required_duration})"
+            )
+
+    @property
+    def task_arrival_rate(self) -> float:
+        """Derived task arrival rate (tasks/s) from baseline utilization."""
+        return self.baseline_utilization * self.rpm_limit / 60.0 / self.calls_per_task
+
+    @property
+    def burst_start_s(self) -> float:
+        """Derived burst start time (seconds) after warmup and baseline window."""
+        return self.warmup_s + self.baseline_window_s
 
 
 def make_rng(config: Config) -> np.random.Generator:

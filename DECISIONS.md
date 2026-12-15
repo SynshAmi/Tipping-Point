@@ -33,3 +33,23 @@ Format: decision · why · rejected alternatives.
 ### D8 — Formal CTMC model is optional
 - **Why:** keeps the project simple; experiments alone answer the question.
 - **Rejected:** making the math model a requirement.
+
+### D9 — TPM set to 700,000 so both limits bind near baseline load
+- **Why:** if TPM is too high relative to RPM, context inflation can never push requests into token-limit exhaustion.
+- **Rejected:** keeping TPM at 1,000,000 where RPM always dominates.
+
+### D10 — Tasks have a deadline; late work counts as wasted
+- **Why:** tasks past `task_deadline_s` are abandoned and counted failed while their in-flight calls still consume quota and count as wasted tokens (classic metastability ingredient, Bronson et al.).
+- **Rejected:** unbounded task lifetimes where late completions still count as goodput.
+
+### D11 — Rejections take `reject_latency_s`; no zero-time retries
+- **Why:** prevents unrealistic zero-delay retry loops in the simulation; real 429 responses have network/server round-trip latency.
+- **Rejected:** instantaneous (0 s) 429 responses.
+
+### D12 — Arrival rate is derived from utilization, never set directly
+- **Why:** keeps load anchored to provider capacity (`baseline_utilization * rpm_limit / 60 / calls_per_task`) so utilization experiments stay consistent.
+- **Rejected:** an independent `task_arrival_rate` config field that can drift out of sync with `rpm_limit`.
+
+### D13 — Output tokens not modeled in MVP
+- **Why:** keeps the token-accounting model simple for Stage 1; input/context growth already captures workload amplification. (Limitation: real providers also count output tokens toward TPM.)
+- **Rejected:** modeling separate input and output token distributions in MVP.

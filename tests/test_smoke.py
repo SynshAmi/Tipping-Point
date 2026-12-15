@@ -1,6 +1,7 @@
 """Smoke tests for project setup and configuration."""
 
 import numpy as np
+import pytest
 
 from tippingpoint.config import Config, make_rng
 
@@ -26,3 +27,14 @@ def test_same_seed_produces_identical_random_numbers() -> None:
     draws1 = rng1.random(10)
     draws2 = rng2.random(10)
     assert np.array_equal(draws1, draws2)
+
+
+def test_task_arrival_rate_derived_from_defaults() -> None:
+    cfg = Config()
+    assert cfg.task_arrival_rate == pytest.approx(1.6)
+    assert cfg.burst_start_s == pytest.approx(120.0)
+
+
+def test_invalid_timing_config_raises() -> None:
+    with pytest.raises(ValueError):
+        Config(total_duration_s=400.0)
