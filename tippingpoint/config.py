@@ -39,6 +39,7 @@ class Config:
 
     # Sustaining-effect toggles
     failed_costs_quota: bool = False
+    failed_costs_tokens: bool = True
     context_inflation: bool = False
     error_context_tokens: int = 100
     key_cooldown: bool = False

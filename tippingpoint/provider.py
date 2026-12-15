@@ -111,7 +111,8 @@ class Provider:
 
         if self.config.failed_costs_quota:
             self.req_tokens = max(self._req_floor, self.req_tokens - 1.0)
-            self.tok_tokens = max(self._tok_floor, self.tok_tokens - n_tokens)
+            if self.config.failed_costs_tokens:
+                self.tok_tokens = max(self._tok_floor, self.tok_tokens - n_tokens)
 
         self._record_outcome(now, is_429=True)
         return ProviderResponse(

@@ -77,3 +77,7 @@ Format: decision · why · rejected alternatives.
 ### D19 — Independent RNG streams via `SeedSequence.spawn`
 - **Why:** Common random numbers: every policy sees identical arrivals, so comparisons are fair.
 - **Rejected:** sharing one RNG across task arrivals and policy randomness.
+
+### D20 — `failed_costs_tokens` option
+- **Why:** Unclear whether providers charge tokens for rejected requests; both variants tested.
+- **Rejected:** assuming rejected requests always charge both RPM and TPM.

@@ -94,7 +94,10 @@ def run_task(
 
             sink.on_request_sent(env.now, is_retry=(attempt > 0))
             resp: ProviderResponse = yield env.process(provider.call(env, n_tokens))
-            used = n_tokens if (resp.accepted or config.failed_costs_quota) else 0
+            paid_tokens = resp.accepted or (
+                config.failed_costs_quota and config.failed_costs_tokens
+            )
+            used = n_tokens if paid_tokens else 0
             task_tokens += used
             sink.on_request_finished(env.now, resp.accepted, used)
             policy.on_result(resp.accepted, env.now)
