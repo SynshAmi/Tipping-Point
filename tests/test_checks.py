@@ -66,3 +66,12 @@ def test_determinism_identical_summary_json() -> None:
     s1 = json.dumps(run_simulation(cfg1)["summary"], sort_keys=True)
     s2 = json.dumps(run_simulation(cfg2)["summary"], sort_keys=True)
     assert s1 == s2
+
+
+def test_common_random_numbers_identical_arrivals_across_policies() -> None:
+    r_no_retry = run_simulation(Config(policy="no_retry", seed=42))
+    r_admission = run_simulation(Config(policy="admission_control", seed=42))
+    assert (
+        r_no_retry["series"]["tasks_arrived"]
+        == r_admission["series"]["tasks_arrived"]
+    )

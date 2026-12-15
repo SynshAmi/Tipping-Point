@@ -75,3 +75,14 @@ class Config:
 def make_rng(config: Config) -> np.random.Generator:
     """Return a NumPy random generator seeded from the config."""
     return np.random.default_rng(config.seed)
+
+
+def make_rng_streams(config: Config) -> dict[str, np.random.Generator]:
+    """Return independent RNG streams spawned from config.seed."""
+    ss = np.random.SeedSequence(config.seed)
+    s_arrivals, s_jitter, s_admission = ss.spawn(3)
+    return {
+        "arrivals": np.random.default_rng(s_arrivals),
+        "backoff_jitter": np.random.default_rng(s_jitter),
+        "admission_control": np.random.default_rng(s_admission),
+    }

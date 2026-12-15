@@ -73,3 +73,7 @@ Format: decision · why · rejected alternatives.
 ### D18 — Rate-based cooldown trigger; window-reset removed
 - **Why:** Absolute threshold didn't scale with 10x rates (fired at baseline); now rate-based (`429s / requests >= 0.5` with `min_requests >= 50` over 10 s). Window-reset option removed: no measured effect.
 - **Rejected:** absolute 429 count threshold and `cooldown_resets_window` toggle.
+
+### D19 — Independent RNG streams via `SeedSequence.spawn`
+- **Why:** Common random numbers: every policy sees identical arrivals, so comparisons are fair.
+- **Rejected:** sharing one RNG across task arrivals and policy randomness.
