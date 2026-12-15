@@ -37,7 +37,7 @@ class Provider:
 
     def _burst_active_duration(self, t0: float, t1: float) -> float:
         """Return how many seconds of [t0, t1] overlap with the burst window."""
-        if not getattr(self.config, "burst_enabled", True) or t1 <= t0:
+        if not self.config.burst_enabled or t1 <= t0:
             return 0.0
         b_start = self.config.burst_start_s
         b_end = b_start + self.config.burst_duration_s

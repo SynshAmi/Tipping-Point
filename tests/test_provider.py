@@ -69,3 +69,30 @@ def test_failed_costs_quota_allows_negative_balance() -> None:
     assert rejected == 5
     assert provider.req_tokens < 0.0
     assert provider.req_tokens == pytest.approx(-5.0)
+
+
+def test_burst_disabled_keeps_full_capacity() -> None:
+    cfg = Config(
+        rpm_limit=6000,
+        tpm_limit=70_000_000,
+        burst_enabled=False,
+        burst_capacity_fraction=0.2,
+        burst_duration_s=30.0,
+    )
+    provider = Provider(cfg)
+    b_start = cfg.burst_start_s
+
+    t = b_start + 1.0
+    for _ in range(200):
+        provider.try_acquire(t, n_tokens=500)
+
+    accepted = 0
+    dt = 0.005
+    while t < b_start + 11.0:
+        if provider.try_acquire(t, n_tokens=500).accepted:
+            accepted += 1
+        t += dt
+
+    expected_rate = cfg.rpm_limit / 60.0  # 100 req/s
+    observed_rate = accepted / 10.0
+    assert observed_rate == pytest.approx(expected_rate, rel=0.05)

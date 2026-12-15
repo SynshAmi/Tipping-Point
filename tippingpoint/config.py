@@ -25,6 +25,7 @@ class Config:
     retry_after_s: float = 5.0
 
     # Burst parameters
+    burst_enabled: bool = True
     burst_capacity_fraction: float = 0.2
     burst_duration_s: float = 30.0
 
