@@ -46,7 +46,8 @@ class Config:
     key_cooldown_window_s: float = 10.0
     key_cooldown_duration_s: float = 15.0
 
-    # Determinism
+    # Policy & determinism
+    policy: str = "sdk_default"
     seed: int = 42
 
     def __post_init__(self) -> None:
