@@ -7,9 +7,12 @@ import numpy as np
 import pytest
 
 from tippingpoint.policies import (
+    AdmissionControl,
     BackoffJitter,
+    CircuitBreaker,
     Naive,
     NoRetry,
+    RetryBudget,
     SdkDefault,
     make_policy,
 )
@@ -68,5 +71,59 @@ def test_make_policy_selection() -> None:
     assert isinstance(make_policy("naive", rng), Naive)
     assert isinstance(make_policy("sdk_default", rng), SdkDefault)
     assert isinstance(make_policy("backoff_jitter", rng), BackoffJitter)
+    assert isinstance(make_policy("retry_budget", rng), RetryBudget)
+    assert isinstance(make_policy("circuit_breaker", rng), CircuitBreaker)
+    assert isinstance(make_policy("admission_control", rng), AdmissionControl)
     with pytest.raises(ValueError):
         make_policy("unknown", rng)
+
+
+def test_retry_budget_enforces_10_percent_cap() -> None:
+    p = RetryBudget()
+    assert p.admit(0.0) is True
+    # Record 10 requests in window -> budget allows 1 retry (1 <= 0.1 * 10)
+    for i in range(10):
+        p.on_result(i < 9, 1.0)
+    assert p.next_delay(1, 1.0, 5.0) == 5.0
+    # 1 retry already used (1/10 = 10%); a 2nd retry would exceed 10% -> denied
+    assert p.next_delay(1, 1.0, 5.0) is None
+
+
+def test_circuit_breaker_lifecycle() -> None:
+    cb = CircuitBreaker()
+    assert cb.admit(0.0) is True
+    assert cb.state == "closed"
+
+    # 20 results with >= 50% failures opens the breaker for 10 s
+    for _ in range(10):
+        cb.on_result(True, 1.0)
+    for _ in range(10):
+        cb.on_result(False, 1.0)
+
+    assert cb.state == "open"
+    assert cb.admit(2.0) is False
+    assert cb.next_delay(1, 2.0, 5.0) is None
+
+    # After 10 s -> half-open, admits 1 in 10 tasks
+    admitted = [cb.admit(11.5) for _ in range(10)]
+    assert cb.state == "half_open"
+    assert sum(admitted) == 1
+
+    # A success closes the breaker
+    cb.on_result(True, 12.0)
+    assert cb.state == "closed"
+    assert cb.admit(12.1) is True
+
+
+def test_admission_control_sheds_proportionally_to_429_rate() -> None:
+    rng = np.random.default_rng(42)
+    ac = AdmissionControl(rng=rng)
+    assert ac.admit(0.0) is True
+
+    # 50% 429 rate over last 10 s
+    for _ in range(10):
+        ac.on_result(True, 1.0)
+        ac.on_result(False, 1.0)
+
+    admitted = sum(1 for _ in range(200) if ac.admit(2.0))
+    assert 70 <= admitted <= 130

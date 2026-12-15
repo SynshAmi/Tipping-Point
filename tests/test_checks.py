@@ -32,13 +32,27 @@ def test_sanity_no_burst_stays_healthy() -> None:
     assert max(rolling) <= 1.30 * baseline
 
 
-@pytest.mark.parametrize("policy", ["no_retry", "naive", "sdk_default", "backoff_jitter"])
+@pytest.mark.parametrize(
+    "policy",
+    [
+        "no_retry",
+        "naive",
+        "sdk_default",
+        "backoff_jitter",
+        "retry_budget",
+        "circuit_breaker",
+        "admission_control",
+    ],
+)
 def test_conservation_tasks_and_requests(policy: str) -> None:
     cfg = Config(policy=policy)
     s = run_simulation(cfg)["summary"]
 
     assert s["tasks_arrived"] == (
-        s["tasks_completed"] + s["tasks_failed"] + s["tasks_in_flight"]
+        s["tasks_completed"]
+        + s["tasks_failed"]
+        + s["tasks_shed"]
+        + s["tasks_in_flight"]
     )
     assert s["requests_sent"] == (
         s["requests_succeeded"] + s["requests_rejected"] + s["requests_in_flight"]

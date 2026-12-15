@@ -10,7 +10,10 @@ from tippingpoint.provider import Provider, ProviderResponse
 
 
 class Policy(Protocol):
-    """Clock-agnostic retry policy interface."""
+    """Clock-agnostic retry and admission policy interface."""
+
+    def admit(self, now: float) -> bool:
+        """Return True if a newly arrived task should be admitted."""
 
     def next_delay(
         self, attempt: int, now: float, retry_after: float | None
@@ -25,6 +28,7 @@ class MetricsSink(Protocol):
     """Hook interface for recording simulation events."""
 
     def on_task_arrived(self, now: float) -> None: ...
+    def on_task_shed(self, now: float) -> None: ...
     def on_task_completed(self, now: float, latency_s: float) -> None: ...
     def on_task_failed(self, now: float, wasted_tokens: int) -> None: ...
     def on_request_sent(self, now: float, is_retry: bool) -> None: ...
@@ -35,6 +39,9 @@ class MetricsSink(Protocol):
 
 class _NullMetrics:
     def on_task_arrived(self, now: float) -> None:
+        pass
+
+    def on_task_shed(self, now: float) -> None:
         pass
 
     def on_task_completed(self, now: float, latency_s: float) -> None:
@@ -64,6 +71,9 @@ def run_task(
     start_s = env.now
     deadline_s = start_s + config.task_deadline_s
     sink.on_task_arrived(start_s)
+    if not policy.admit(start_s):
+        sink.on_task_shed(start_s)
+        return
 
     retries_in_task = 0
     task_tokens = 0

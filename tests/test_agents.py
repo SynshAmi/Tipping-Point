@@ -13,6 +13,9 @@ class _FixedRetryPolicy:
     def __init__(self, delay: float | None) -> None:
         self._delay = delay
 
+    def admit(self, now: float) -> bool:
+        return True
+
     def next_delay(
         self, attempt: int, now: float, retry_after: float | None
     ) -> float | None:
@@ -25,6 +28,7 @@ class _FixedRetryPolicy:
 @dataclass
 class _TestSink:
     arrived: int = 0
+    shed: int = 0
     completed: int = 0
     failed: int = 0
     wasted_tokens: int = 0
@@ -35,6 +39,9 @@ class _TestSink:
 
     def on_task_arrived(self, now: float) -> None:
         self.arrived += 1
+
+    def on_task_shed(self, now: float) -> None:
+        self.shed += 1
 
     def on_task_completed(self, now: float, latency_s: float) -> None:
         self.completed += 1

@@ -20,6 +20,7 @@ class MetricsCollector:
         self.tasks_arrived = [0] * self.n_buckets
         self.tasks_completed = [0] * self.n_buckets
         self.tasks_failed = [0] * self.n_buckets
+        self.tasks_shed = [0] * self.n_buckets
 
         self.requests_sent = [0] * self.n_buckets
         self.requests_succeeded = [0] * self.n_buckets
@@ -41,6 +42,9 @@ class MetricsCollector:
 
     def on_task_arrived(self, now: float) -> None:
         self.tasks_arrived[self._bucket(now)] += 1
+
+    def on_task_shed(self, now: float) -> None:
+        self.tasks_shed[self._bucket(now)] += 1
 
     def on_task_completed(self, now: float, latency_s: float) -> None:
         self.tasks_completed[self._bucket(now)] += 1
@@ -70,14 +74,17 @@ class MetricsCollector:
         """Compute per-second series and summary metrics."""
         in_flight_tasks: list[int] = []
         in_flight_requests: list[int] = []
-        cum_t_arr = cum_t_comp = cum_t_fail = 0
+        cum_t_arr = cum_t_comp = cum_t_fail = cum_t_shed = 0
         cum_r_sent = cum_r_succ = cum_r_rej = 0
 
         for i in range(self.n_buckets):
             cum_t_arr += self.tasks_arrived[i]
             cum_t_comp += self.tasks_completed[i]
             cum_t_fail += self.tasks_failed[i]
-            in_flight_tasks.append(cum_t_arr - cum_t_comp - cum_t_fail)
+            cum_t_shed += self.tasks_shed[i]
+            in_flight_tasks.append(
+                cum_t_arr - cum_t_comp - cum_t_fail - cum_t_shed
+            )
 
             cum_r_sent += self.requests_sent[i]
             cum_r_succ += self.requests_succeeded[i]
@@ -143,6 +150,7 @@ class MetricsCollector:
             "tasks_arrived": cum_t_arr,
             "tasks_completed": cum_t_comp,
             "tasks_failed": cum_t_fail,
+            "tasks_shed": cum_t_shed,
             "tasks_in_flight": in_flight_tasks[-1] if in_flight_tasks else 0,
             "requests_sent": total_sent,
             "requests_succeeded": cum_r_succ,
@@ -159,6 +167,7 @@ class MetricsCollector:
             "tasks_arrived": self.tasks_arrived,
             "tasks_completed": self.tasks_completed,
             "tasks_failed": self.tasks_failed,
+            "tasks_shed": self.tasks_shed,
             "requests_sent": self.requests_sent,
             "requests_succeeded": self.requests_succeeded,
             "requests_rejected": self.requests_rejected,
