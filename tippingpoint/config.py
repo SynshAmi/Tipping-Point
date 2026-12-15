@@ -45,6 +45,7 @@ class Config:
     key_cooldown_429_threshold: int = 10
     key_cooldown_window_s: float = 10.0
     key_cooldown_duration_s: float = 15.0
+    cooldown_resets_window: bool = False
 
     # Policy & determinism
     policy: str = "sdk_default"

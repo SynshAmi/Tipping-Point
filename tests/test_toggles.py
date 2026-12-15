@@ -43,6 +43,33 @@ def test_key_cooldown_triggers_and_retriggers() -> None:
     assert provider.cooldown_triggers == 2
 
 
+def test_key_cooldown_with_window_reset_does_not_self_retrigger() -> None:
+    cfg = Config(
+        rpm_limit=60,  # 1 req/s, capacity=1
+        tpm_limit=100_000,
+        key_cooldown=True,
+        key_cooldown_429_threshold=3,
+        key_cooldown_window_s=10.0,
+        key_cooldown_duration_s=5.0,
+        cooldown_resets_window=True,
+    )
+    provider = Provider(cfg)
+
+    assert provider.try_acquire(0.0, 100).accepted is True
+    for _ in range(3):
+        assert provider.try_acquire(0.0, 100).accepted is False
+    assert provider.cooldown_triggers == 1
+
+    # During cooldown, rejections occur
+    assert provider.try_acquire(2.0, 100).accepted is False
+    assert provider.try_acquire(3.0, 100).accepted is False
+
+    # After cooldown ends at t=5.0, window is cleared so 1 rejection does not re-trigger
+    assert provider.try_acquire(5.0, 100).accepted is True
+    assert provider.try_acquire(5.0, 100).accepted is False
+    assert provider.cooldown_triggers == 1
+
+
 def test_context_inflation_raises_tokens_per_call() -> None:
     observed_tokens: list[int] = []
 

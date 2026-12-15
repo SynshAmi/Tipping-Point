@@ -22,4 +22,4 @@ def run_simulation(config: Config) -> dict[str, Any]:
     env.process(task_arrival_process(env, config, provider, policy, rng, metrics))
     env.run(until=config.total_duration_s)
 
-    return metrics.build_result()
+    return metrics.build_result(cooldown_time_s=provider.cooldown_time_s)

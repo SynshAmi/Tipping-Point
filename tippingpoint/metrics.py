@@ -66,7 +66,7 @@ class MetricsCollector:
             self.requests_rejected[idx] += 1
         self.tokens_used[idx] += tokens_used
 
-    def build_result(self) -> dict[str, Any]:
+    def build_result(self, cooldown_time_s: float = 0.0) -> dict[str, Any]:
         """Compute per-second series and summary metrics."""
         in_flight_tasks: list[int] = []
         in_flight_requests: list[int] = []
@@ -151,6 +151,7 @@ class MetricsCollector:
             "unique_calls": self.unique_calls,
             "tokens_used": total_tokens,
             "wasted_tokens": total_wasted,
+            "cooldown_time_s": cooldown_time_s,
         }
 
         series = {

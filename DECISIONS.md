@@ -61,3 +61,7 @@ Format: decision · why · rejected alternatives.
 ### D15 — Recovered = first crossing after burst end
 - **Why:** defines recovery unambiguously as the first time after burst end that rolling 10 s goodput >= 90% of baseline; random noise can only make recovery look earlier, never fake metastability.
 - **Rejected:** requiring sustained recovery over an additional window (adds another arbitrary parameter).
+
+### D16 — Cooldown window reset option (`cooldown_resets_window`)
+- **Why:** Two cooldown variants modeled; current one (`cooldown_resets_window=False`) may self-lock; to be resolved by diagnostics/audit.
+- **Rejected:** hardcoding a single cooldown reset behavior before comparing both.

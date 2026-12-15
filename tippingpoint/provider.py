@@ -34,6 +34,7 @@ class Provider:
         self._429_timestamps: deque[float] = deque()
         self.cooldown_until_s: float = 0.0
         self.cooldown_triggers: int = 0
+        self.cooldown_time_s: float = 0.0
 
     def _burst_active_duration(self, t0: float, t1: float) -> float:
         """Return how many seconds of [t0, t1] overlap with the burst window."""
@@ -77,10 +78,19 @@ class Provider:
         ):
             self.cooldown_until_s = now + self.config.key_cooldown_duration_s
             self.cooldown_triggers += 1
+            self.cooldown_time_s += max(
+                0.0,
+                min(self.cooldown_until_s, self.config.total_duration_s) - now,
+            )
 
     def try_acquire(self, now: float, n_tokens: int) -> ProviderResponse:
         """Attempt to acquire quota for a request with n_tokens at time now."""
         self._refill(now)
+
+        if self.cooldown_until_s > 0.0 and now >= self.cooldown_until_s:
+            self.cooldown_until_s = 0.0
+            if self.config.cooldown_resets_window:
+                self._429_timestamps.clear()
 
         in_cooldown = self.config.key_cooldown and now < self.cooldown_until_s
         can_pay = self.req_tokens >= 1.0 and self.tok_tokens >= n_tokens
