@@ -32,7 +32,7 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 - Question: Can we reproduce one run that recovers and one that stays stuck?
 - Config + seed: `sdk_default`, `burst_capacity_fraction=0.2`, `burst_duration_s=30.0`, `seed=42`; toggles all off (`E1_recover`) vs all on (`E1_stuck`)
 - Result:
-  - `E1_recover` (toggles off): `baseline_goodput=15.52`, `recovered=true`, `recovery_time_s=12.0`, `metastable=false`, `retry_amplification=1.03`, `rate_429=0.0336`, `wasted_token_share=0.0039`, `p95_task_latency_s=5.25`, `tasks_completed=9308/9703`
-  - `E1_stuck` (toggles on): `baseline_goodput=15.52`, `recovered=false`, `recovery_time_s=null`, `metastable=true`, `retry_amplification=1.73`, `rate_429=0.5949`, `wasted_token_share=0.7460`, `p95_task_latency_s=5.25`, `tasks_completed=1837/9703`, `cooldown_time_s=399.34`
+  - `E1_recover` (toggles off): `baseline_goodput=16.18`, `recovered=true`, `recovery_time_s=11.0`, `metastable=false`, `retry_amplification=1.03`, `rate_429=0.0308`, `wasted_token_share=0.0036`, `p95_task_latency_s=5.25`, `tasks_completed=9210/9567`
+  - `E1_stuck` (toggles on): `baseline_goodput=16.18`, `recovered=false`, `recovery_time_s=null`, `metastable=true`, `retry_amplification=1.72`, `rate_429=0.5861`, `wasted_token_share=0.7549`, `p95_task_latency_s=5.25`, `tasks_completed=1870/9567`, `cooldown_time_s=390.00`
 - Plot: `results/E1_recover.png`, `results/E1_stuck.png`
 - Conclusion: Pending audit.
