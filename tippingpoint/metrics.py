@@ -30,6 +30,7 @@ class MetricsCollector:
         self.wasted_tokens = [0] * self.n_buckets
 
         self.unique_calls = 0
+        self.failed_task_accepted_requests = 0
         self.completed_latencies: list[float] = []
 
     def _bucket(self, now: float) -> int:
@@ -50,10 +51,13 @@ class MetricsCollector:
         self.tasks_completed[self._bucket(now)] += 1
         self.completed_latencies.append(latency_s)
 
-    def on_task_failed(self, now: float, wasted_tokens: int) -> None:
+    def on_task_failed(
+        self, now: float, wasted_tokens: int, accepted_requests: int = 0
+    ) -> None:
         idx = self._bucket(now)
         self.tasks_failed[idx] += 1
         self.wasted_tokens[idx] += wasted_tokens
+        self.failed_task_accepted_requests += accepted_requests
 
     def on_request_sent(self, now: float, is_retry: bool) -> None:
         self.requests_sent[self._bucket(now)] += 1
@@ -131,6 +135,11 @@ class MetricsCollector:
             total_sent / self.unique_calls if self.unique_calls > 0 else 1.0
         )
         rate_429 = total_rejected / total_sent if total_sent > 0 else 0.0
+        wasted_request_share = (
+            (self.failed_task_accepted_requests + total_rejected) / total_sent
+            if total_sent > 0
+            else 0.0
+        )
         wasted_share = total_wasted / total_tokens if total_tokens > 0 else 0.0
         p95_latency = (
             float(np.percentile(self.completed_latencies, 95))
@@ -145,6 +154,7 @@ class MetricsCollector:
             "metastable": metastable,
             "retry_amplification": retry_amplification,
             "rate_429": rate_429,
+            "wasted_request_share": wasted_request_share,
             "wasted_token_share": wasted_share,
             "p95_task_latency_s": p95_latency,
             "tasks_arrived": cum_t_arr,

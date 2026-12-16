@@ -45,7 +45,9 @@ def test_metrics_series_and_json_export(tmp_path: Path) -> None:
         "metastable",
         "retry_amplification",
         "rate_429",
+        "wasted_request_share",
         "wasted_token_share",
         "p95_task_latency_s",
     ):
         assert key in summary
+    assert 0.0 <= summary["wasted_request_share"] <= 1.0

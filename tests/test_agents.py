@@ -46,7 +46,9 @@ class _TestSink:
     def on_task_completed(self, now: float, latency_s: float) -> None:
         self.completed += 1
 
-    def on_task_failed(self, now: float, wasted_tokens: int) -> None:
+    def on_task_failed(
+        self, now: float, wasted_tokens: int, accepted_requests: int = 0
+    ) -> None:
         self.failed += 1
         self.wasted_tokens += wasted_tokens
 

@@ -30,7 +30,9 @@ class MetricsSink(Protocol):
     def on_task_arrived(self, now: float) -> None: ...
     def on_task_shed(self, now: float) -> None: ...
     def on_task_completed(self, now: float, latency_s: float) -> None: ...
-    def on_task_failed(self, now: float, wasted_tokens: int) -> None: ...
+    def on_task_failed(
+        self, now: float, wasted_tokens: int, accepted_requests: int = 0
+    ) -> None: ...
     def on_request_sent(self, now: float, is_retry: bool) -> None: ...
     def on_request_finished(
         self, now: float, accepted: bool, tokens_used: int
@@ -47,7 +49,9 @@ class _NullMetrics:
     def on_task_completed(self, now: float, latency_s: float) -> None:
         pass
 
-    def on_task_failed(self, now: float, wasted_tokens: int) -> None:
+    def on_task_failed(
+        self, now: float, wasted_tokens: int, accepted_requests: int = 0
+    ) -> None:
         pass
 
     def on_request_sent(self, now: float, is_retry: bool) -> None:
@@ -77,12 +81,15 @@ def run_task(
 
     retries_in_task = 0
     task_tokens = 0
+    task_accepted_requests = 0
 
     for step in range(1, config.calls_per_task + 1):
         attempt = 0
         while True:
             if env.now >= deadline_s:
-                sink.on_task_failed(env.now, task_tokens)
+                sink.on_task_failed(
+                    env.now, task_tokens, task_accepted_requests
+                )
                 return
 
             n_tokens = (
@@ -99,11 +106,15 @@ def run_task(
             )
             used = n_tokens if paid_tokens else 0
             task_tokens += used
+            if resp.accepted:
+                task_accepted_requests += 1
             sink.on_request_finished(env.now, resp.accepted, used)
             policy.on_result(resp.accepted, env.now)
 
             if env.now >= deadline_s:
-                sink.on_task_failed(env.now, task_tokens)
+                sink.on_task_failed(
+                    env.now, task_tokens, task_accepted_requests
+                )
                 return
 
             if resp.accepted:
@@ -112,14 +123,18 @@ def run_task(
             attempt += 1
             delay = policy.next_delay(attempt, env.now, resp.retry_after_s)
             if delay is None:
-                sink.on_task_failed(env.now, task_tokens)
+                sink.on_task_failed(
+                    env.now, task_tokens, task_accepted_requests
+                )
                 return
 
             retries_in_task += 1
             remaining = deadline_s - env.now
             if delay >= remaining:
                 yield env.timeout(max(0.0, remaining))
-                sink.on_task_failed(env.now, task_tokens)
+                sink.on_task_failed(
+                    env.now, task_tokens, task_accepted_requests
+                )
                 return
             yield env.timeout(delay)
 
