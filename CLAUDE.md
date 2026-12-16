@@ -23,6 +23,9 @@ EXPERIMENTS.md, and DESIGN.md (once it exists).
 - Tests: .venv\Scripts\pytest.exe -q
 - One run: .venv\Scripts\python.exe -m tippingpoint.run --policy sdk_default --out results/x.json
 - Plot: .venv\Scripts\python.exe -m tippingpoint.plot results/x.json
+- Dashboard setup (once): .venv\Scripts\python.exe -m pip install -e . ; npm --prefix dashboard/web install
+- Dashboard (server + web): npm --prefix dashboard/web run dev, then open http://localhost:5173
+- Dashboard type check + build: npm --prefix dashboard/web run build
 
 ## Key results (for UI copy; source of truth is EXPERIMENTS.md)
 - Retries alone never sustain failure; failed-requests-cost-quota is the

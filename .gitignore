@@ -21,3 +21,6 @@ audit/
 
 # Per-run sweep folders (combined CSVs and PNGs stay tracked)
 results/E2*/
+
+# Dashboard web
+node_modules/

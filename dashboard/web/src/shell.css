@@ -1,0 +1,77 @@
+.skip-link {
+  position: absolute;
+  left: calc(var(--space) * 2);
+  top: calc(var(--space) * -8);
+  padding: var(--space) calc(var(--space) * 2);
+  background: var(--panel);
+}
+
+.skip-link:focus {
+  top: var(--space);
+}
+
+.nav {
+  /* Makes the shortest link wide enough to tap. */
+  --nav-link-padding: 10px;
+  border-bottom: 1px solid var(--rule);
+}
+
+.nav-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 calc(var(--space) * 4);
+  max-width: calc(var(--page-width) + var(--space) * 6);
+  margin: 0 auto;
+  padding: var(--space) calc(var(--space) * 3);
+}
+
+.nav-links {
+  display: flex;
+  gap: calc(var(--space) * 1.5);
+  margin: 0 calc(var(--nav-link-padding) * -1);
+  padding: 0;
+  list-style: none;
+}
+
+.nav a,
+.theme-toggle {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  text-decoration: none;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 8px;
+}
+
+.nav a:hover,
+.nav a[aria-current="page"],
+.theme-toggle:hover {
+  text-decoration-line: underline;
+}
+
+.nav-links a {
+  padding: 0 var(--nav-link-padding);
+}
+
+.nav .nav-brand {
+  font-weight: 700;
+  text-decoration-line: none;
+}
+
+.theme-toggle {
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-size: var(--text-small);
+  cursor: pointer;
+}
+
+@media (max-width: 640px) {
+  .nav-links {
+    order: 1;
+    flex-basis: 100%;
+    gap: var(--space);
+  }
+}

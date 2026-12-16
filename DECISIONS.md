@@ -110,3 +110,10 @@ Format: decision · why · rejected alternatives.
 - **Ratios:** 429 rate, amplification and wasted request share cover the last 10 s. 429 rate and wasted share divide by requests whose outcome was decided in the window, so they stay between 0 and 1. They are not comparable with the whole-run values in `EXPERIMENTS.md`.
 - **Start:** warmup and the first baseline window (120 s) are sent at once, unpaced, so every burst has a valid baseline. Live runs last 1,200 s.
 - **Rejected:** calling a run stuck before 300 s; making the viewer wait 120 s before the first burst.
+
+### D27 — Frontend scaffold
+- **Why:** React Router gives each page its own URL; `concurrently` starts the server and Vite with one command and stops both together. Vite proxies `/api` and `/ws`, so the server needs no CORS setup.
+- **Version:** React Router 7, because version 8 needs a newer Node (22.22) than the one in use (22.20).
+- **Theme:** follows the system setting until the viewer uses the toggle, then that choice is remembered.
+- **Nav text uses `--ink`:** `--ink-muted` on the light `--bg` has a contrast of 3.7:1, below the 4.5:1 that `DESIGN.md` requires.
+- **Rejected:** a UI kit (`DESIGN.md` defines its own look).
