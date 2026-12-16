@@ -18,7 +18,7 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 |---|---|---|---|
 | E1 | Can we reproduce one run that recovers and one that stays stuck? | 1 | pending audit |
 | E2 | Where is the tipping point (burst size × duration)? | 2 | pending audit |
-| E3 | Which sustaining effect keeps the system stuck? | 2 | Planned |
+| E3 | Which sustaining effect keeps the system stuck? | 2 | pending audit |
 | E4 | Which policies recover, how fast, at what normal-load cost? | 2 | Planned |
 | E5 | Do sim predictions match real-HTTP runs within ±20%? | 3 | Planned |
 | E6 | (Optional) Does a real local model change the results? | 3 | Planned |
@@ -47,4 +47,18 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
   - `E2_cooldown` (`key_cooldown` only): `0/3` metastable at `dur=2s, 5s` (all fractions) and `frac >= 0.6` (all durations); `2/3` metastable in 5 cells (`(0.1,60s)`, `(0.3,15s)`, `(0.3,20s)`, `(0.3,60s)`, `(0.4,30s)`); `0` cells at `3/3` metastable.
   - `E2_all_on` (all toggles on): `0/3` metastable at `dur=2s` (all fractions); `>= 2/3` metastable at `dur >= 5s` for `frac <= 0.6`, `dur >= 15s` for `frac=0.7`, `dur=60s` for `frac=0.8`. (`50/64` cells `>= 2/3` metastable.)
 - Plot: `results/E2_fcq.png`, `results/E2_cooldown.png`, `results/E2_all_on.png`
+- Conclusion: Pending audit.
+
+### E3 — Sustaining-effect isolation across seeds
+- Date: 2026-12-16
+- Status: pending audit
+- Question: Which sustaining effect keeps the system stuck?
+- Config + seed: `{no_retry, naive, sdk_default, backoff_jitter}` × 7 toggle sets, default burst (`0.2` for `30s`), `seed` in `{1,2,3,4,5}` (140 runs); raw summary in `results/E3.csv`
+- Result (fraction metastable across 5 seeds, numbers only):
+  - `no_retry`: `0.00` metastable across all 7 toggle sets (median recovery `14.0s`–`27.0s`).
+  - `context_inflation` (`100`/`500`/`1500`): `0.00` metastable for all 4 policies (`naive` `13.0s`–`14.0s`, `sdk_default` `12.0s`–`22.0s`, `backoff_jitter` `14.0s`–`44.0s`).
+  - `failed_costs_quota` (`tokens=True` and `tokens=False`): `1.00` metastable for `naive`, `sdk_default`, `backoff_jitter` (median `wasted_request_share` `0.9988`, `0.7723`, `0.8280`).
+  - `key_cooldown` alone: `1.00` metastable for `naive` and `backoff_jitter`, `0.60` for `sdk_default`, `0.00` for `no_retry`.
+  - `all_on`: `1.00` metastable for `naive`, `sdk_default`, `backoff_jitter` (median `wasted_request_share` `0.9988`, `0.7849`, `0.8280`).
+- Plot: `results/E3.csv`
 - Conclusion: Pending audit.
