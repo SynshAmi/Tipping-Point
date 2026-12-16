@@ -1,89 +1,107 @@
-import { useState } from "react";
+import { useRef } from "react";
 import { Icon } from "../Icon";
 import { clock } from "./labels";
-import type { LiveState, Send, Settings, Speed, StepSize, Tick } from "./useLiveRun";
+import type { LiveState, Phase, Send, Settings, Speed, StepSize, Tick } from "./useLiveRun";
+import type { usePlayback } from "./usePlayback";
 
 const SPEEDS: Speed[] = [1, 5, 20];
-const STEP_SIZES: StepSize[] = [1, 5];
+const STEP_SIZES: StepSize[] = [1, 5, 30];
+const MAIN_LABELS: Record<Phase, string> = {
+  ready: "Start",
+  running: "Pause",
+  paused: "Resume",
+  finished: "Run again",
+};
 
 interface Props {
   state: LiveState;
   settings: Settings;
   /** The tick being viewed. */
   tick: Tick;
+  playback: ReturnType<typeof usePlayback>;
   send: Send;
   view: (index: number | null) => void;
 }
 
-export function Playback({ state, settings, tick, send, view }: Props) {
-  const [stepSize, setStepSize] = useState<StepSize>(1);
-  const { ticks, viewIndex, paused, ended } = state;
+export function Playback({ state, settings, tick, playback, send, view }: Props) {
+  const mainButton = useRef<HTMLButtonElement>(null);
+  const { phase, viewIndex } = state;
+  const { stepSize } = playback;
   const open = state.connection === "open";
-  const running = open && !paused && !ended;
-  // Earlier ticks have no baseline to compare with.
-  const first = ticks.findIndex((t) => t.baseline !== null);
-  const current = viewIndex ?? ticks.length - 1;
 
-  function stepForward() {
-    if (viewIndex === null) {
-      send({ type: "step", seconds: stepSize });
-    } else {
-      const next = viewIndex + stepSize;
-      view(next < ticks.length - 1 ? next : null);
-    }
+  function backToLive() {
+    view(null);
+    // This button is about to disappear; keep the keyboard in the bar.
+    mainButton.current?.focus();
   }
 
   return (
     <div className="playback" role="group" aria-label="Playback">
-      <div className="playback-buttons">
-        <IconButton
-          label={running ? "Pause" : "Play"}
-          icon={running ? "pause" : "play"}
-          disabled={!open || ended}
-          onClick={() => send({ type: "set_paused", paused: running })}
+      <div className="transport">
+        <div className="playback-buttons">
+          <button
+            ref={mainButton}
+            type="button"
+            className="main-button"
+            title={`${MAIN_LABELS[phase]} (Space)`}
+            aria-keyshortcuts="Space"
+            aria-disabled={!open}
+            onClick={playback.toggle}
+          >
+            <Icon name={phase === "running" ? "pause" : "play"} />
+            {MAIN_LABELS[phase]}
+          </button>
+          <IconButton
+            label={`Step back ${stepSize} s`}
+            icon="stepBack"
+            shortcut="ArrowLeft"
+            keyName="←"
+            disabled={!playback.canStepBack}
+            onClick={playback.stepBack}
+          />
+          <IconButton
+            label={`Step forward ${stepSize} s`}
+            icon="stepForward"
+            shortcut="ArrowRight"
+            keyName="→"
+            disabled={!playback.canStepForward}
+            onClick={playback.stepForward}
+          />
+          <IconButton
+            label="Reset"
+            icon="restart"
+            shortcut="R"
+            keyName="R"
+            disabled={!open}
+            onClick={playback.reset}
+          />
+        </div>
+        <p className="elapsed">
+          <span className="visually-hidden">Simulated time </span>
+          {clock(tick.t)} / {clock(settings.duration_s)}
+        </p>
+        {viewIndex !== null && (
+          <button type="button" className="text-button" onClick={backToLive}>
+            Back to live
+          </button>
+        )}
+      </div>
+      <div className="choices">
+        <Choice
+          name="Step"
+          options={STEP_SIZES}
+          unit=" s"
+          value={stepSize}
+          onChange={playback.setStepSize}
         />
-        <IconButton
-          label={`Step back ${stepSize} s`}
-          icon="stepBack"
-          disabled={current <= first}
-          onClick={() => view(Math.max(first, current - stepSize))}
-        />
-        <IconButton
-          label={`Step forward ${stepSize} s`}
-          icon="stepForward"
-          disabled={viewIndex === null && (!open || !paused || ended)}
-          onClick={stepForward}
-        />
-        <IconButton
-          label="Restart with the same seed"
-          icon="restart"
-          disabled={!open}
-          onClick={() => send({ type: "reset", seed: settings.seed })}
+        <Choice
+          name="Speed"
+          options={SPEEDS}
+          unit="×"
+          value={settings.speed}
+          onChange={(speed) => send({ type: "set_speed", speed })}
         />
       </div>
-      <p className="elapsed">
-        <span className="visually-hidden">Simulated time </span>
-        {clock(tick.t + 1)} / {clock(settings.duration_s)}
-      </p>
-      <Choice
-        legend="Step"
-        options={STEP_SIZES}
-        unit=" s"
-        value={stepSize}
-        onChange={setStepSize}
-      />
-      <Choice
-        legend="Speed"
-        options={SPEEDS}
-        unit="×"
-        value={settings.speed}
-        onChange={(speed) => send({ type: "set_speed", speed })}
-      />
-      {viewIndex !== null && (
-        <button type="button" className="text-button" onClick={() => view(null)}>
-          Back to live
-        </button>
-      )}
     </div>
   );
 }
@@ -91,20 +109,27 @@ export function Playback({ state, settings, tick, send, view }: Props) {
 interface IconButtonProps {
   label: string;
   icon: Parameters<typeof Icon>[0]["name"];
+  shortcut: string;
+  /** The shortcut as printed on the key. */
+  keyName: string;
   disabled: boolean;
   onClick: () => void;
 }
 
-/** Not `disabled`, which would drop keyboard focus when a step reaches either end. */
-function IconButton({ label, icon, disabled, onClick }: IconButtonProps) {
+/**
+ * Not `disabled`, which would drop keyboard focus when a step reaches either end.
+ * The playback actions ignore calls that do not apply.
+ */
+function IconButton({ label, icon, shortcut, keyName, disabled, onClick }: IconButtonProps) {
   return (
     <button
       type="button"
       className="icon-button"
       aria-label={label}
-      title={label}
+      title={`${label} (${keyName})`}
+      aria-keyshortcuts={shortcut}
       aria-disabled={disabled}
-      onClick={() => !disabled && onClick()}
+      onClick={onClick}
     >
       <Icon name={icon} />
     </button>
@@ -112,30 +137,31 @@ function IconButton({ label, icon, disabled, onClick }: IconButtonProps) {
 }
 
 interface ChoiceProps<T extends number> {
-  legend: string;
+  name: string;
   options: T[];
   unit: string;
   value: T;
   onChange: (value: T) => void;
 }
 
-function Choice<T extends number>({ legend, options, unit, value, onChange }: ChoiceProps<T>) {
+/** Buttons, not radios, because the arrow keys step through the run. */
+function Choice<T extends number>({ name, options, unit, value, onChange }: ChoiceProps<T>) {
   return (
-    <fieldset className="choice">
-      <legend>{legend}</legend>
+    <div className="choice" role="group" aria-label={name}>
+      <span>{name}</span>
       {options.map((option) => (
-        <label key={option}>
-          <input
-            type="radio"
-            className="visually-hidden"
-            name={legend}
-            checked={option === value}
-            onChange={() => onChange(option)}
-          />
-          {option}
-          {unit}
-        </label>
+        <button
+          key={option}
+          type="button"
+          aria-pressed={option === value}
+          onClick={() => onChange(option)}
+        >
+          <span>
+            {option}
+            {unit}
+          </span>
+        </button>
       ))}
-    </fieldset>
+    </div>
   );
 }

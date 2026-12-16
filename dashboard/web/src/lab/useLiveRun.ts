@@ -1,14 +1,16 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
 
-export type Status = "healthy" | "degraded" | "stuck";
+export type Status = "ready" | "healthy" | "degraded" | "stuck";
 export type Speed = 1 | 5 | 20;
-export type StepSize = 1 | 5;
+export type StepSize = 1 | 5 | 30;
+
+/** The server's playback state. Viewing the past is local, see `viewIndex`. */
+export type Phase = "ready" | "running" | "paused" | "finished";
 
 export interface Settings {
   speed: Speed;
   seed: number;
   duration_s: number;
-  warmup_s: number;
   rolling_window_s: number;
   metastable_timeout_s: number;
   policy: string;
@@ -27,7 +29,9 @@ export type LiveEvent = { t: number } & (
 export interface Tick {
   t: number;
   goodput: number;
-  baseline: number | null;
+  baseline: number;
+  /** Goodput over the longer window of the status rule, against the baseline. */
+  goodput_ratio: number;
   requests_sent: number;
   capacity: number;
   rate_429: number | null;
@@ -40,31 +44,31 @@ export interface Tick {
 }
 
 type ServerMessage =
-  | ({ type: "start" } & Settings)
+  | ({ type: "start"; state: Phase; tick: Tick } & Settings)
   | ({ type: "tick" } & Tick)
-  | { type: "error"; message: string }
-  | { type: "end" };
+  | { type: "state"; state: Phase }
+  | { type: "error"; message: string };
 
 type Command =
   | { type: "inject_burst"; fraction: number; duration: number }
   | { type: "set_policy"; name: string }
   | { type: "set_toggle"; name: string; value: boolean }
   | { type: "set_speed"; speed: Speed }
-  | { type: "set_paused"; paused: boolean }
+  | { type: "play" }
+  | { type: "pause" }
   | { type: "step"; seconds: StepSize }
   | { type: "reset"; seed: number };
 
 export interface LiveState {
   connection: "connecting" | "open" | "lost";
   settings: Settings | null;
-  /** ticks[i] is simulated second i, so an index is also a time. */
+  phase: Phase;
+  /** ticks[i] is the state at i seconds, so an index is also a time. */
   ticks: Tick[];
   /** The past tick on screen; null follows the live edge. */
   viewIndex: number | null;
-  paused: boolean;
   /** True from the click until the server reports the burst or rejects it. */
   burstRequested: boolean;
-  ended: boolean;
   error: string | null;
 }
 
@@ -77,11 +81,10 @@ type Action =
 const INITIAL: LiveState = {
   connection: "connecting",
   settings: null,
+  phase: "ready",
   ticks: [],
   viewIndex: null,
-  paused: false,
   burstRequested: false,
-  ended: false,
   error: null,
 };
 
@@ -105,11 +108,10 @@ function receive(state: LiveState, messages: ServerMessage[]): LiveState {
       case "start":
         next.connection = "open";
         next.settings = message;
-        next.ticks = [];
+        next.phase = message.state;
+        next.ticks = [message.tick];
         next.viewIndex = null;
-        next.paused = false;
         next.burstRequested = false;
-        next.ended = false;
         break;
       case "tick":
         next.ticks.push(message);
@@ -121,8 +123,8 @@ function receive(state: LiveState, messages: ServerMessage[]): LiveState {
         next.burstRequested = false;
         next.error = message.message;
         break;
-      case "end":
-        next.ended = true;
+      case "state":
+        next.phase = message.state;
         break;
     }
   }
@@ -147,15 +149,11 @@ function applyCommand(state: LiveState, command: Command): LiveState {
     }
     case "set_speed":
       return { ...state, settings: { ...settings, speed: command.speed } };
-    case "set_paused":
-      return {
-        ...state,
-        viewIndex: command.paused ? state.viewIndex : null,
-        paused: command.paused,
-      };
+    case "play":
+    case "step":
     case "reset":
       return { ...state, viewIndex: null };
-    case "step":
+    case "pause":
       return state;
   }
 }
@@ -170,21 +168,11 @@ export function useLiveRun() {
     const ws = new WebSocket(`${scheme}://${location.host}/ws/live`);
     socket.current = ws;
 
-    // Render everything that lands in one frame together. A new run starts with a
-    // burst of warmup ticks; keep showing the old run until they are all in.
+    // Render everything that lands in one frame together.
     let waiting: ServerMessage[] = [];
     let frame = 0;
     ws.onmessage = (event) => {
-      const message: ServerMessage = JSON.parse(event.data);
-      if (message.type === "start") {
-        cancelAnimationFrame(frame);
-        frame = 0;
-        waiting = [];
-      }
-      waiting.push(message);
-      const warmingUp =
-        message.type === "start" || (message.type === "tick" && message.baseline === null);
-      if (warmingUp) return;
+      waiting.push(JSON.parse(event.data));
       frame ||= requestAnimationFrame(() => {
         dispatch({ type: "received", messages: waiting });
         waiting = [];

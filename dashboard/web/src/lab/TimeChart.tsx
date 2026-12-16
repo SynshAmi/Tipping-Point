@@ -1,13 +1,15 @@
 import { useId } from "react";
 import {
-  CartesianGrid,
+  Area,
+  ComposedChart,
   Line,
-  LineChart,
   ReferenceArea,
-  ReferenceDot,
   ReferenceLine,
   ResponsiveContainer,
   Tooltip,
+  usePlotArea,
+  useXAxisInverseDataSnapScale,
+  useXAxisScale,
   XAxis,
   YAxis,
 } from "recharts";
@@ -16,152 +18,183 @@ import type { Status } from "./useLiveRun";
 
 /** The time axis grows by this much when a run fills it, instead of sliding. */
 const SPAN_S = 300;
-/** Below this width the "Stuck" label could run into the "Burst" label before it. */
-const MIN_STUCK_LABEL_PX = 72;
+const TICK_S = 60;
+/** The value axis ends this far above normal, which leaves room for the labels. */
+const HEADROOM = 1.3;
+const MARGIN = { top: 28, right: 64, bottom: 0, left: 0 };
+/** A generous character width at 12px, to keep marker labels apart. */
+const LABEL_CHAR_PX = 7;
 
 export interface Point {
   /** Simulated seconds. */
   time: number;
-  value: number | null;
-  reference: number | null;
+  value: number;
+  reference: number;
   status?: Status;
 }
 
 export type Period = [start: number, end: number];
+
+export interface Marker {
+  time: number;
+  /** Left out for a repeat of something already labeled. */
+  label?: string;
+}
 
 interface Props {
   title: string;
   /** One sentence for screen readers. */
   summary: string;
   points: Point[];
-  startTime: number;
-  /** Draws a marker while the past is on screen. */
+  /** Draws a cursor while the past is on screen. */
   viewedTime: number | null;
-  bursts: Period[];
-  stuck: Period[];
+  bursts?: Period[];
+  stuck?: Period[];
+  markers: Marker[];
   referenceName: string;
-  /** The value axis ends on a multiple of this. */
-  axisStep: number;
+  /** The normal level: the only labeled value besides 0. */
+  normal: number;
+  /** Fills the part of the line that is above the reference. */
+  shadeAbove?: boolean;
   format: (value: number) => string;
+  onSeek: (time: number) => void;
 }
 
-/** One solid line against a dashed reference, with bursts and stuck periods as bands. */
+/** One solid line against a dashed reference. A click moves the view to that time. */
 export function TimeChart(props: Props) {
-  const { title, summary, startTime, referenceName, axisStep, format } = props;
-  const titleId = useId();
-  const points = props.points.filter((point) => point.time >= startTime);
-  const last = points.at(-1);
-  if (!last) return null;
+  const { title, points, bursts = [], stuck = [], normal, referenceName, format } = props;
+  const id = useId();
+  const last = points[points.length - 1];
 
-  const spans = Math.max(1, Math.ceil((last.time - startTime) / SPAN_S));
-  const endTime = startTime + spans * SPAN_S;
-  const highest = Math.max(...points.map((p) => Math.max(p.value ?? 0, p.reference ?? 0)));
-  const top = Math.ceil(highest / axisStep) * axisStep;
-  // One label is enough, and the longest period has the most room for it.
-  const longestStuck = props.stuck.toSorted((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
-  // Carry the reference on to the right edge, where its label is.
-  const data = [...points, { time: endTime, value: null, reference: last.reference }];
+  const endTime = Math.max(1, Math.ceil(last.time / SPAN_S)) * SPAN_S;
+  const top = Math.max(HEADROOM * normal, ...points.map((point) => point.value));
+  const reference = { stroke: "var(--ink-muted)", strokeDasharray: "4 4", strokeWidth: 1.5 };
+  // Crisp, so that the covered lemon leaves no hairline at the edges.
+  const fill = { stroke: "none", fillOpacity: 1, shapeRendering: "crispEdges" };
+  // Recharts would draw a single point as a dot, and a ready chart is empty.
+  const started = points.length > 1;
+  const still = { dot: false, activeDot: false, isAnimationActive: false };
 
   return (
-    <figure className="chart" aria-labelledby={titleId}>
-      <figcaption id={titleId}>{title}</figcaption>
-      <p className="visually-hidden">{summary}</p>
+    <figure className="chart" aria-labelledby={`${id}-title`}>
+      <figcaption id={`${id}-title`}>{title}</figcaption>
+      <p className="visually-hidden">{props.summary}</p>
       <div className="chart-plot">
         <ResponsiveContainer>
-          <LineChart
-            data={data}
-            margin={{ top: 24, right: 64, bottom: 0, left: 0 }}
-            aria-label={title}
-          >
-            <CartesianGrid vertical={false} stroke="var(--rule)" />
-            {props.stuck.map((period) => {
-              const [start, end] = period;
-              return (
+          {/* Recharts' own arrow keys would compete with stepping. */}
+          <ComposedChart data={points} margin={MARGIN} accessibilityLayer={false}>
+            <defs>
+              <pattern
+                id={`${id}-hatch`}
+                width="8"
+                height="8"
+                patternUnits="userSpaceOnUse"
+                patternTransform="rotate(45)"
+              >
+                <rect width="2" height="8" fill="var(--accent)" />
+              </pattern>
+            </defs>
+            {stuck.map(([start, end], i) => (
               <ReferenceArea
                 key={`stuck-${start}`}
                 x1={start}
                 x2={end}
-                fill="var(--stuck-band)"
+                fill={`url(#${id}-hatch)`}
                 fillOpacity={1}
-                label={period === longestStuck ? <StuckLabel /> : undefined}
+                label={i === 0 ? <StuckLabel /> : undefined}
               />
-              );
-            })}
-            {props.bursts.map(([start, end], i) => (
+            ))}
+            {bursts.map(([start, end]) => (
               <ReferenceArea
                 key={`burst-${start}`}
                 x1={start}
                 x2={end}
-                fill="var(--burst-band)"
+                fill="var(--accent)"
                 fillOpacity={1}
-                label={i === 0 ? <BurstLabel /> : undefined}
               />
             ))}
             <XAxis
               dataKey="time"
               type="number"
-              domain={[startTime, endTime]}
-              ticks={timeTicks(startTime, endTime)}
+              domain={[0, endTime]}
+              ticks={Array.from({ length: endTime / TICK_S + 1 }, (_, i) => i * TICK_S)}
+              interval="equidistantPreserveStart"
+              minTickGap={16}
               tickFormatter={clock}
-              stroke="var(--rule)"
-              tickLine={false}
+              stroke="var(--ink-muted)"
             />
             <YAxis
               domain={[0, top]}
-              tickCount={3}
-              width={32}
+              ticks={[0, normal]}
+              tickFormatter={(value: number) => String(Math.round(value * 10) / 10)}
+              width={40}
               axisLine={false}
               tickLine={false}
             />
-            <Line
-              dataKey="reference"
-              type="stepBefore"
-              stroke="var(--ink-muted)"
-              strokeDasharray="4 4"
-              strokeWidth={1.5}
-              dot={false}
-              activeDot={false}
-              isAnimationActive={false}
+            {/* Everything below the line, then the panel color again up to the reference. */}
+            {props.shadeAbove && (
+              <>
+                <Area {...still} {...fill} dataKey="value" fill="var(--accent)" />
+                <Area
+                  {...still}
+                  {...fill}
+                  dataKey="reference"
+                  type="stepBefore"
+                  fill="var(--panel)"
+                />
+              </>
+            )}
+            <Line {...still} {...reference} dataKey="reference" type="stepBefore" />
+            {/* Carries the reference on to its label at the right edge. */}
+            <ReferenceLine
+              {...reference}
+              segment={[
+                { x: last.time, y: last.reference },
+                { x: endTime, y: last.reference },
+              ]}
             />
-            <Line
-              dataKey="value"
-              type="linear"
-              stroke="var(--ink)"
-              strokeWidth={2}
-              dot={false}
-              activeDot={{ r: 4, fill: "var(--ink)", stroke: "var(--panel)" }}
-              isAnimationActive={false}
+            <ReferenceLine
+              y={last.reference}
+              stroke="none"
+              label={{ value: referenceName, position: "right" }}
             />
-            {last.reference !== null && (
-              <ReferenceDot
-                x={endTime}
-                y={last.reference}
-                r={0}
-                label={{ value: referenceName, position: "right" }}
+            {/* An edge in the panel color keeps the line readable on the lemon bands. */}
+            {started && !props.shadeAbove && (
+              <Line {...still} dataKey="value" stroke="var(--panel)" strokeWidth={6} />
+            )}
+            {started && (
+              <Line
+                {...still}
+                dataKey="value"
+                stroke="var(--strong)"
+                strokeWidth={props.shadeAbove ? 1.5 : 2.5}
+                activeDot={{ r: 4, fill: "var(--strong)", stroke: "var(--panel)" }}
               />
             )}
             {props.viewedTime !== null && (
-              <ReferenceLine x={props.viewedTime} stroke="var(--ink)" strokeWidth={2} />
+              <ReferenceLine x={props.viewedTime} stroke="var(--strong)" strokeWidth={2} />
             )}
+            <Markers markers={props.markers} />
+            <ClickTarget onSeek={props.onSeek} />
             <Tooltip
               isAnimationActive={false}
               cursor={{ stroke: "var(--ink-muted)" }}
               content={({ active, payload }) => {
                 const point = payload?.[0]?.payload as Point | undefined;
-                if (!active || !point || point.value === null) return null;
+                if (!active || !point) return null;
                 return (
                   <div className="chart-tooltip">
                     {clock(point.time)} <strong>{format(point.value)}</strong>
                     <div>
                       {point.status
                         ? `Status: ${point.status}`
-                        : `${referenceName} ${format(point.reference ?? 0)}`}
+                        : `${referenceName} ${format(point.reference)}`}
                     </div>
                   </div>
                 );
               }}
             />
-          </LineChart>
+          </ComposedChart>
         </ResponsiveContainer>
       </div>
       <p className="chart-axis-title">Simulated time, minutes and seconds</p>
@@ -169,32 +202,56 @@ export function TimeChart(props: Props) {
   );
 }
 
-/** Six labels: enough to read times, few enough for a phone. */
-function timeTicks(start: number, end: number): number[] {
-  const step = (end - start) / 5;
-  return Array.from({ length: 6 }, (_, i) => start + i * step);
-}
+/** Recharts' own click knows the time only after a hover, which a tap does not have. */
+function ClickTarget({ onSeek }: { onSeek: (time: number) => void }) {
+  const plot = usePlotArea();
+  const timeAt = useXAxisInverseDataSnapScale();
+  if (!plot || !timeAt) return null;
 
-interface BandLabelProps {
-  /** Filled in by Recharts. */
-  viewBox?: { x: number; y: number; width: number };
-}
-
-// Labels sit above their band, so the line never runs through them.
-
-function BurstLabel({ viewBox }: BandLabelProps) {
-  if (!viewBox) return null;
   return (
-    <text x={viewBox.x} y={viewBox.y - 8}>
-      Burst
-    </text>
+    <rect
+      {...plot}
+      fill="transparent"
+      onClick={(event) => {
+        const { left } = event.currentTarget.getBoundingClientRect();
+        onSeek(Number(timeAt(plot.x + event.clientX - left)));
+      }}
+    />
   );
 }
 
-function StuckLabel({ viewBox }: BandLabelProps) {
-  if (!viewBox || viewBox.width < MIN_STUCK_LABEL_PX) return null;
+/** Ticks along the top edge. A label that would run into the one before is left out. */
+function Markers({ markers }: { markers: Marker[] }) {
+  const plot = usePlotArea();
+  const scale = useXAxisScale();
+  if (!plot || !scale) return null;
+
+  const right = plot.x + plot.width + MARGIN.right;
+  let free = 0;
+  return markers.map(({ time, label = "" }, i) => {
+    const x = scale(time) ?? 0;
+    const width = label.length * LABEL_CHAR_PX;
+    const labelX = Math.min(x, right - width);
+    const fits = label !== "" && labelX >= free;
+    if (fits) free = labelX + width;
+    return (
+      <g key={i}>
+        <path d={`M${x} ${plot.y - 6}v6`} stroke="var(--ink)" strokeWidth={1.5} />
+        {fits && (
+          <text className="marker-label" x={labelX} y={plot.y - 12}>
+            {label}
+          </text>
+        )}
+      </g>
+    );
+  });
+}
+
+/** `viewBox` is filled in by Recharts. */
+function StuckLabel({ viewBox }: { viewBox?: { x: number; y: number } }) {
+  if (!viewBox) return null;
   return (
-    <text x={viewBox.x + viewBox.width - 8} y={viewBox.y - 8} textAnchor="end">
+    <text className="band-label" x={viewBox.x + 8} y={viewBox.y + 18}>
       Stuck
     </text>
   );

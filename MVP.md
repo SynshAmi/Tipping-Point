@@ -38,7 +38,7 @@ Baseline load runs in the vulnerable zone: below capacity, but close to it (e.g.
 - **Recovered:** first time at or after burst end + 10 s that rolling 10 s goodput ≥ 90% of baseline.
 - **Recovery time:** time from burst end until recovered.
 - **Metastable:** not recovered within 300 s (simulated) after the burst ends, or final 120 s goodput < 50% of baseline.
-- **Live status is not this definition.** The dashboard's HEALTHY / DEGRADED / STUCK is a faster display rule (`DECISIONS.md` D28): STUCK can appear 30 s after the burst. Whether a live run meets the 300 s definition is a separate flag, `metastable_confirmed`. Results always use the definition above.
+- **Live status is not this definition.** The dashboard's HEALTHY / DEGRADED / STUCK is a faster display rule (`DECISIONS.md` D33): STUCK can appear 30 s after the burst. Whether a live run meets the 300 s definition is a separate flag, `metastable_confirmed`. Results always use the definition above.
 - **Retry amplification:** requests sent ÷ unique requests.
 - Also tracked: 429 rate, wasted tokens, p95 task latency.
 

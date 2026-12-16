@@ -1,53 +1,81 @@
+/* A container, so the left edge can line up with the nav at any width. */
 .lab {
-  flex: 1;
-  padding: calc(var(--space) * 3) calc(var(--space) * 3) calc(var(--space) * 6);
-}
-
-.lab-grid {
   display: grid;
-  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  flex: 1;
+  grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr);
   grid-template-rows: auto 1fr;
-  gap: calc(var(--space) * 2) calc(var(--space) * 6);
-  max-width: var(--page-width);
-  margin-inline: auto;
+  container-type: inline-size;
 }
 
-.intro,
+.lab-main,
+.details {
+  grid-column: 1;
+  padding: 0 calc(var(--space) * 4) 0
+    max(var(--space) * 3, (100cqi - var(--page-width)) / 2);
+}
+
+.lab-main {
+  padding-top: calc(var(--space) * 3);
+}
+
 .inputs {
   margin: 0;
-}
-
-.inputs {
-  margin-top: var(--space);
   color: var(--ink-muted);
   font-size: var(--text-inputs);
 }
 
-.nowrap {
-  white-space: nowrap;
-}
-
 /* Playback */
 
-.playback {
+.playback,
+.transport,
+.playback-buttons,
+.choices,
+.choice {
   display: flex;
-  flex-wrap: wrap;
   align-items: center;
-  gap: 0 calc(var(--space) * 2.5);
-  margin: calc(var(--space) * 1.5) 0;
 }
 
-/* Lines the first icon up with the text above it. */
-.playback-buttons {
-  display: flex;
-  margin-left: -12px;
+.playback,
+.transport,
+.choices {
+  flex-wrap: wrap;
+  gap: 0 calc(var(--space) * 2);
+}
+
+/* Two rows, so "Back to live" never moves the chart that was clicked. */
+.playback {
+  flex-direction: column;
+  align-items: flex-start;
+  margin: calc(var(--space) * 1.5) 0 calc(var(--space) * 2);
+}
+
+/* Wide enough for every label. */
+.main-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space);
+  width: 136px;
+  height: 48px;
+  margin-right: var(--space);
+  padding: 0;
+  border: 0;
+  background: var(--strong);
+  color: var(--on-strong);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.main-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .icon-button {
   display: grid;
   place-items: center;
-  width: 44px;
-  height: 44px;
+  width: 42px;
+  height: 48px;
   padding: 0;
   border: 0;
   background: none;
@@ -58,63 +86,86 @@
   background: var(--rule);
 }
 
+.main-button[aria-disabled="true"],
 .icon-button[aria-disabled="true"] {
-  background: none;
   opacity: 0.4;
+  text-decoration: none;
   cursor: default;
 }
 
+.icon-button[aria-disabled="true"] {
+  background: none;
+}
+
 .elapsed {
-  margin: 0;
+  margin: var(--space) 0;
 }
 
 .choice {
-  display: flex;
-  align-items: center;
-  margin: 0;
-  padding: 0;
-  border: 0;
   font-size: var(--text-small);
 }
 
-.choice legend {
-  float: left;
-  padding: 0 var(--space) 0 0;
+.choice > span {
+  padding-right: calc(var(--space) / 2);
   color: var(--ink-muted);
 }
 
-.choice label {
-  position: relative;
-  display: grid;
-  place-items: center;
-  min-width: 44px;
+/* The button is taller than the pill it draws, so it is easy to tap. */
+.choice button {
   height: 44px;
+  padding: 0 1px;
+  border: 0;
+  background: none;
   cursor: pointer;
 }
 
-.choice label:hover,
-.choice label:has(:checked) {
-  text-decoration: underline;
-  text-decoration-thickness: 2px;
-  text-underline-offset: 6px;
+.choice button span {
+  display: grid;
+  place-items: center;
+  min-width: 42px;
+  height: 28px;
+  padding: 0 var(--space);
+  border-radius: 14px;
 }
 
-.choice label:has(:checked) {
-  font-weight: 700;
+.choice button:hover span {
+  background: var(--rule);
 }
 
-.choice label:has(:focus-visible) {
-  outline: 2px solid var(--ink);
+.choice button[aria-pressed="true"] span {
+  background: var(--strong);
+  color: var(--on-strong);
+  font-weight: 600;
 }
 
-/* Verdict */
-
-.side {
-  grid-row: 1 / -1;
-  grid-column: 2;
-}
+/* Verdict: one block whose color is the state, the same in both themes. */
 
 .verdict {
+  --state: var(--glacier);
+  grid-row: 1 / -1;
+  grid-column: 2;
+  background: var(--state);
+  color: var(--on-accent);
+  color-scheme: light;
+  transition: background-color 200ms ease-out;
+}
+
+.verdict[data-status="stuck"] {
+  --state: var(--accent);
+}
+
+.verdict :focus-visible {
+  outline-color: var(--on-accent);
+}
+
+.verdict-content {
+  position: sticky;
+  top: 0;
+  max-width: 480px;
+  padding: calc(var(--space) * 3) calc(var(--space) * 5);
+}
+
+.verdict-readout {
   container-type: inline-size;
 }
 
@@ -139,28 +190,17 @@
   opacity: 1;
 }
 
-.verdict[data-status="stuck"] .status {
-  color: var(--stuck-text);
-}
-
-/* The outline keeps a lemon fill visible on the light panel. */
 .goodput-bar {
-  box-sizing: content-box;
   height: 8px;
   margin-top: var(--space);
-  overflow: hidden;
-  border: 1px solid var(--ink-muted);
+  background: rgb(12 27 72 / 15%);
 }
 
 .goodput-bar div {
   height: 100%;
-  background: var(--ink);
+  background: var(--on-accent);
   transform-origin: left;
   transition: transform 200ms ease-out;
-}
-
-.verdict[data-status="stuck"] .goodput-bar div {
-  background: var(--accent);
 }
 
 .bar-caption {
@@ -192,6 +232,7 @@
 
 .chart-plot {
   height: 280px;
+  cursor: pointer;
 }
 
 .main-chart .chart-plot {
@@ -200,7 +241,7 @@
 
 .chart-axis-title {
   margin: 0;
-  padding-left: calc(var(--space) * 4);
+  padding-left: 40px;
   color: var(--ink-muted);
   font-size: var(--text-label);
 }
@@ -209,6 +250,18 @@
 .chart tspan {
   fill: var(--ink-muted);
   font-size: var(--text-label);
+}
+
+/* Keeps a label readable on top of the hatching. */
+.chart .band-label {
+  fill: var(--ink);
+  stroke: var(--panel);
+  stroke-width: 4px;
+  paint-order: stroke;
+}
+
+.chart .marker-label {
+  fill: var(--ink);
 }
 
 .chart-tooltip {
@@ -226,7 +279,7 @@
   gap: var(--space);
   margin-top: calc(var(--space) * 3);
   padding-top: calc(var(--space) * 3);
-  border-top: 1px solid var(--rule);
+  border-top: 1px solid rgb(12 27 72 / 30%);
 }
 
 .controls label,
@@ -261,10 +314,24 @@
   font-weight: 600;
 }
 
+.controls select,
 .inject {
   border-color: var(--on-accent);
-  background: var(--accent);
+}
+
+.controls select {
+  background: transparent;
   color: var(--on-accent);
+}
+
+.controls option {
+  background: var(--glacier);
+}
+
+.inject {
+  background: var(--on-accent);
+  color: var(--state);
+  transition: color 200ms ease-out;
 }
 
 .inject:hover,
@@ -274,9 +341,8 @@
 }
 
 .inject[aria-disabled="true"] {
-  border-color: var(--rule);
   background: none;
-  color: var(--ink-muted);
+  color: var(--on-accent);
   text-decoration: none;
   cursor: default;
 }
@@ -292,9 +358,7 @@
   text-underline-offset: 4px;
 }
 
-/* As tall as the rest of the row, so the chart stays put. */
 .playback .text-button {
-  min-height: 44px;
   align-self: center;
 }
 
@@ -308,19 +372,10 @@
   font-size: var(--text-small);
 }
 
-.policy-note {
-  /* Room for the longest note, so a change never moves the buttons. */
-  min-height: 4.5em;
-  margin: 0;
-  color: var(--ink-muted);
-  font-size: var(--text-small);
-  line-height: 1.5;
-}
-
 /* Details */
 
 .details {
-  grid-column: 1;
+  padding-bottom: calc(var(--space) * 6);
 }
 
 .disclosure {
@@ -356,29 +411,6 @@
   margin: 0;
   font-weight: 600;
   text-align: right;
-}
-
-.events-heading {
-  margin: calc(var(--space) * 4) 0 var(--space);
-  font-size: var(--text-body);
-  font-weight: 600;
-}
-
-.event-list {
-  margin: 0;
-  padding: 0;
-  font-size: var(--text-small);
-  list-style: none;
-}
-
-.event-list li {
-  padding: var(--space) 0;
-  border-top: 1px solid var(--rule);
-}
-
-.event-list span {
-  display: block;
-  color: var(--ink-muted);
 }
 
 /* Setup */
@@ -487,15 +519,32 @@
   padding: 0 calc(var(--space) * 3);
 }
 
+@media (max-width: 1100px) {
+  .verdict-content {
+    padding-inline: calc(var(--space) * 3);
+  }
+}
+
 @media (max-width: 900px) {
-  .lab-grid {
+  .lab {
     grid-template-columns: minmax(0, 1fr);
+    grid-template-rows: none;
   }
 
-  .side {
+  .lab-main,
+  .details {
+    padding-right: calc(var(--space) * 3);
+  }
+
+  .verdict {
     grid-row: auto;
     grid-column: 1;
     margin-top: calc(var(--space) * 2);
+  }
+
+  .verdict-content {
+    position: static;
+    max-width: none;
   }
 
   .main-chart .chart-plot {
@@ -504,13 +553,13 @@
 }
 
 @media (max-width: 640px) {
+  .playback-buttons {
+    width: 100%;
+  }
+
   .chart-plot,
   .main-chart .chart-plot {
     height: 240px;
-  }
-
-  .playback {
-    column-gap: calc(var(--space) * 2);
   }
 
   .setup {
@@ -524,6 +573,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
+  .verdict,
+  .inject,
   .status span,
   .goodput-bar div {
     transition: none;

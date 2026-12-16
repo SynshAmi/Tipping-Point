@@ -91,10 +91,10 @@ export function Setup({ dialog, settings, burst, onBurstChange, send }: Props) {
             defaultValue={settings.seed}
           />
           <button type="submit" className="outline-button">
-            Restart run
+            Reset run
           </button>
         </div>
-        <p className="small">Starts a new run. Policy, effects and speed stay as they are.</p>
+        <p className="small">Goes back to 00:00 and waits. Policy, effects and speed stay as they are.</p>
       </form>
     </dialog>
   );

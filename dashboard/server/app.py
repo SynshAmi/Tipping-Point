@@ -51,14 +51,17 @@ class SetSpeed(_Request):
     speed: Literal[1, 5, 20]
 
 
-class SetPaused(_Request):
-    type: Literal["set_paused"]
-    paused: bool
+class Play(_Request):
+    type: Literal["play"]
+
+
+class Pause(_Request):
+    type: Literal["pause"]
 
 
 class Step(_Request):
     type: Literal["step"]
-    seconds: Literal[1, 5]
+    seconds: Literal[1, 5, 30]
 
 
 class Reset(_Request):
@@ -67,7 +70,7 @@ class Reset(_Request):
 
 
 Command = Annotated[
-    InjectBurst | SetPolicy | SetToggle | SetSpeed | SetPaused | Step | Reset,
+    InjectBurst | SetPolicy | SetToggle | SetSpeed | Play | Pause | Step | Reset,
     Field(discriminator="type"),
 ]
 _commands: TypeAdapter[Command] = TypeAdapter(Command)
@@ -112,44 +115,15 @@ async def _receive(ws: WebSocket, inbox: asyncio.Queue[str]) -> None:
 
 async def _simulate(ws: WebSocket, inbox: asyncio.Queue[str]) -> None:
     """Alternate between ticks and controls, so controls never land mid-tick."""
-    clock = asyncio.get_running_loop().time
-    speed = DEFAULT_SPEED
-    paused = False
-    run = await _start(ws, live_config(), speed)
-    next_tick = clock()
+    session = _Session(ws)
+    await session.reset(live_config())
     while True:
-        wait_s = None if run.finished or paused else max(0.0, next_tick - clock())
-        raw = await _next_message(inbox, wait_s)
+        raw = await _next_message(inbox, session.wait_s())
         if raw is None:
-            await _tick(ws, run)
-            next_tick = max(next_tick + TICK_S / speed, clock() - MAX_LAG_S)
+            await session.tick()
             continue
         try:
-            command = _commands.validate_json(raw)
-            match command:
-                case InjectBurst():
-                    run.inject_burst(command.fraction, command.duration)
-                case SetPolicy():
-                    run.set_policy(command.name)
-                case SetToggle():
-                    run.set_toggle(command.name, command.value)
-                case SetSpeed():
-                    speed = command.speed
-                    next_tick = clock()
-                case SetPaused():
-                    paused = command.paused
-                    next_tick = clock()
-                case Step():
-                    for _ in range(command.seconds):
-                        if not run.finished:
-                            await _tick(ws, run)
-                    next_tick = clock()
-                case Reset():
-                    paused = False
-                    run = await _start(
-                        ws, replace(run.config, seed=command.seed), speed
-                    )
-                    next_tick = clock()
+            await session.apply(_commands.validate_json(raw))
         except ValidationError as err:
             message = "; ".join(e["msg"] for e in err.errors())
             await ws.send_json({"type": "error", "message": message})
@@ -157,21 +131,81 @@ async def _simulate(ws: WebSocket, inbox: asyncio.Queue[str]) -> None:
             await ws.send_json({"type": "error", "message": str(err)})
 
 
-async def _start(ws: WebSocket, config: Config, speed: int) -> LiveRun:
-    """Start a run and send warmup and baseline at once, without pacing."""
-    run = LiveRun(config)
-    await ws.send_json({"type": "start", "speed": speed, **run.describe()})
-    while run.warming_up:
-        await _tick(ws, run)
-    return run
+class _Session:
+    """One client's run and its playback state (D34).
 
+    ready -> running <-> paused, and finished at the end of the run. A step pauses;
+    a reset always goes back to ready. Ticks are only paced while running.
+    """
 
-async def _tick(ws: WebSocket, run: LiveRun) -> None:
-    # Retry storms can take a while to simulate; keep the event loop free.
-    tick = await asyncio.to_thread(run.step)
-    await ws.send_json({"type": "tick", **tick})
-    if run.finished:
-        await ws.send_json({"type": "end"})
+    run: LiveRun
+    state: Literal["ready", "running", "paused", "finished"]
+
+    def __init__(self, ws: WebSocket) -> None:
+        self._ws = ws
+        self._clock = asyncio.get_running_loop().time
+        self._speed = DEFAULT_SPEED
+        self._next_tick = self._clock()
+
+    def wait_s(self) -> float | None:
+        """Seconds until the next tick is due, or None when the run is standing still."""
+        if self.state != "running":
+            return None
+        return max(0.0, self._next_tick - self._clock())
+
+    async def reset(self, config: Config) -> None:
+        self.run = await asyncio.to_thread(LiveRun, config)
+        self.state = "ready"
+        await self._ws.send_json(
+            {
+                "type": "start",
+                "state": self.state,
+                "speed": self._speed,
+                **self.run.describe(),
+                "tick": self.run.tick(),
+            }
+        )
+
+    async def tick(self) -> None:
+        # Retry storms can take a while to simulate; keep the event loop free.
+        tick = await asyncio.to_thread(self.run.step)
+        self._next_tick = max(
+            self._next_tick + TICK_S / self._speed, self._clock() - MAX_LAG_S
+        )
+        await self._ws.send_json({"type": "tick", **tick})
+        if self.run.finished:
+            await self._enter("finished")
+
+    async def apply(self, command: Command) -> None:
+        match command:
+            case InjectBurst():
+                self.run.inject_burst(command.fraction, command.duration)
+            case SetPolicy():
+                self.run.set_policy(command.name)
+            case SetToggle():
+                self.run.set_toggle(command.name, command.value)
+            case SetSpeed():
+                self._speed = command.speed
+                self._next_tick = self._clock()
+            case Play():
+                if self.state in ("ready", "paused"):
+                    self._next_tick = self._clock()
+                    await self._enter("running")
+            case Pause():
+                if self.state == "running":
+                    await self._enter("paused")
+            case Step():
+                if self.state != "finished":
+                    await self._enter("paused")
+                for _ in range(command.seconds):
+                    if not self.run.finished:
+                        await self.tick()
+            case Reset():
+                await self.reset(replace(self.run.config, seed=command.seed))
+
+    async def _enter(self, state: Literal["running", "paused", "finished"]) -> None:
+        self.state = state
+        await self._ws.send_json({"type": "state", "state": state})
 
 
 async def _next_message(

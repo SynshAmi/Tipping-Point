@@ -14,11 +14,15 @@ from dashboard.server.live import LiveRun, live_config
 from tippingpoint.config import Config
 from tippingpoint.engine import run_simulation
 
+# Engine seconds a live run simulates before its visible clock starts.
+WARMUP_S = 120
+
 TICK_FIELDS = {
     "type",
     "t",
     "goodput",
     "baseline",
+    "goodput_ratio",
     "requests_sent",
     "requests_accepted",
     "requests_rejected",
@@ -40,7 +44,8 @@ def client(monkeypatch: pytest.MonkeyPatch) -> TestClient:
 
 
 def _steps(run: LiveRun, until_s: int) -> list[dict[str, Any]]:
-    return [run.step() for _ in range(until_s - run.now)]
+    """Step to a time on the visible clock."""
+    return [run.step() for _ in range(until_s - (run.now - WARMUP_S))]
 
 
 def _event_types(ticks: list[dict[str, Any]]) -> list[str]:
@@ -64,113 +69,130 @@ def test_live_defaults_get_stuck_within_a_minute() -> None:
     }
     assert (settings["burst_fraction"], settings["burst_duration_s"]) == (0.2, 10.0)
 
-    _steps(run, 120)
     run.inject_burst(settings["burst_fraction"], settings["burst_duration_s"])
-    assert _steps(run, 180)[-1]["status"] == "stuck"
+    assert _steps(run, 60)[-1]["status"] == "stuck"
+
+
+def test_new_run_starts_at_zero_with_a_baseline() -> None:
+    run = LiveRun(live_config())
+    tick = run.tick()
+    assert (tick["t"], tick["status"], tick["events"]) == (0, "ready", [])
+    assert tick["baseline"] > 0
+    assert run.describe()["duration_s"] == live_module.LIVE_DURATION_S
 
 
 def test_live_goodput_and_metastable_flag_match_batch() -> None:
     run = LiveRun(live_config())
-    ticks = _steps(run, 120)
     run.inject_burst(0.2, 30.0)
-    ticks += _steps(run, 600)
+    ticks = [run.tick(), *_steps(run, 480)]
 
     batch = run_simulation(Config(failed_costs_quota=True))
     assert batch["summary"]["metastable"] is True
-    assert [t["goodput"] for t in ticks] == batch["series"]["rolling_goodput"]
+    assert [t["goodput"] for t in ticks] == batch["series"]["rolling_goodput"][119:]
     assert ticks[-1]["baseline"] == batch["summary"]["baseline_goodput"]
 
-    # Burst ends at 150 s; bucket t ends at t + 1.
+    # Burst ends at 30 s.
     confirmed = [tick["t"] for tick in ticks if tick["metastable_confirmed"]]
-    assert confirmed == list(range(449, 600))
+    assert confirmed == list(range(330, 481))
     assert _event_types(ticks) == ["burst_start", "burst_end"]
     capacity = [tick["capacity"] for tick in ticks]
-    assert capacity[119:151] == [100.0] + [20.0] * 30 + [100.0]
+    assert capacity[1:32] == [20.0] * 30 + [100.0]
 
 
-def test_live_status_thresholds() -> None:
-    """D28, driven with made-up goodput so each boundary is exact."""
+def test_live_status_thresholds(monkeypatch: pytest.MonkeyPatch) -> None:
+    """D33, driven with made-up goodput so each boundary is exact."""
     run = LiveRun(live_config())
-    _steps(run, 120)
-    run._baseline = 10.0
 
-    def status_at(now: int, goodput: float) -> str:
-        run.now = now
-        run._update_status(goodput)
+    def status_at(t: int, ratio: float) -> str:
+        run.now = WARMUP_S + t
+        monkeypatch.setattr(run, "_goodput_ratio", lambda: ratio)
+        run._update_status()
         return run._status
 
-    assert status_at(121, 8.9) == "healthy"  # noise: no burst yet
-    run.now = 130
-    run.inject_burst(0.2, 10.0)  # ends at 140
-    run._baseline = 10.0  # injecting measured it again
-    assert status_at(131, 9.0) == "healthy"
-    assert status_at(132, 8.9) == "degraded"
-    assert status_at(135, 4.9) == "degraded"
-    assert status_at(169, 4.9) == "degraded"
-    assert status_at(170, 4.9) == "stuck"
-    assert status_at(171, 5.0) == "degraded"  # climbing back, not healthy yet
-    assert status_at(172, 4.9) == "degraded"  # the 30 s start again
-    assert status_at(202, 4.9) == "stuck"
-    assert status_at(203, 9.0) == "healthy"
-    assert status_at(204, 8.0) == "healthy"  # noise: long after the burst
-    assert status_at(205, 4.9) == "degraded"
+    assert status_at(1, 0.4) == "healthy"  # no burst yet
+    run.now = WARMUP_S + 10
+    run.inject_burst(0.2, 10.0)  # ends at 20
+    assert status_at(11, 0.9) == "healthy"
+    assert status_at(12, 0.89) == "degraded"
+    assert status_at(15, 0.49) == "degraded"
+    assert status_at(49, 0.49) == "degraded"
+    assert status_at(50, 0.49) == "stuck"
+    assert status_at(51, 0.5) == "degraded"  # climbing back, not healthy yet
+    assert status_at(52, 0.49) == "stuck"
+    assert status_at(53, 0.9) == "healthy"
+    assert status_at(54, 0.8) == "healthy"  # noise: long after the burst
+    assert status_at(55, 0.49) == "stuck"
 
 
 def test_healthy_run_does_not_flicker() -> None:
     run = LiveRun(live_config())
-    assert {tick["status"] for tick in _steps(run, 600)} == {"healthy"}
+    assert {tick["status"] for tick in _steps(run, 480)} == {"healthy"}
 
 
 def test_live_recovery_time_matches_batch() -> None:
+    """The research definition keeps its own 10 s rule, apart from the status."""
     run = _run_without_quota_effect()
-    _steps(run, 120)
     run.inject_burst(0.2, 30.0)
-    ticks = _steps(run, 600)
+    while not run._recovered:
+        tick = run.step()
 
     batch = run_simulation(Config())
-    down = next(i for i, t in enumerate(ticks) if t["status"] == "degraded")
-    recovered = next(t for t in ticks[down:] if t["status"] == "healthy")
-    assert recovered["seconds_since_burst_end"] == batch["summary"]["recovery_time_s"]
-    assert not any(t["metastable_confirmed"] for t in ticks)
+    assert tick["seconds_since_burst_end"] == batch["summary"]["recovery_time_s"]
+    assert not any(t["metastable_confirmed"] for t in _steps(run, 480))
 
 
 def test_policy_switch_rescues_stuck_run_and_is_reported() -> None:
     run = LiveRun(live_config())
-    _steps(run, 120)
     run.inject_burst(0.2, 10.0)
-    assert _steps(run, 180)[-1]["status"] == "stuck"
+    assert _steps(run, 60)[-1]["status"] == "stuck"
     run.set_policy("retry_budget")
-    ticks = _steps(run, 280)
+    ticks = _steps(run, 160)
     assert ticks[-1]["status"] == "healthy"
     assert _event_types(ticks) == ["policy_switch"]
 
 
 def test_burst_while_stuck_keeps_the_healthy_baseline() -> None:
     run = LiveRun(live_config())
-    _steps(run, 120)
     run.inject_burst(0.2, 30.0)
-    baseline = _steps(run, 460)[-1]["baseline"]
+    baseline = _steps(run, 340)[-1]["baseline"]
     run.inject_burst(0.2, 30.0)
-    ticks = _steps(run, 520)
+    ticks = _steps(run, 400)
     assert ticks[-1]["baseline"] == baseline
-    # The 30 s count restarts when the second burst ends at 490 s.
+    # The 30 s count restarts when the second burst ends at 370 s.
     assert [t["status"] for t in ticks[-2:]] == ["degraded", "stuck"]
 
 
 def test_cooldown_trigger_is_reported() -> None:
     run = LiveRun(live_config())
     run.set_toggle("key_cooldown", True)
-    _steps(run, 120)
     run.inject_burst(0.2, 30.0)
-    assert "cooldown_trigger" in _event_types(_steps(run, 160))
+    assert "cooldown_trigger" in _event_types(_steps(run, 40))
+
+
+def _replies(ws: Any) -> list[dict[str, Any]]:
+    """Send a bad message and list everything that arrives before its error."""
+    ws.send_text("not json")
+    messages = []
+    while (message := ws.receive_json())["type"] != "error":
+        messages.append(message)
+    return messages
+
+
+def _times(messages: list[dict[str, Any]]) -> list[int]:
+    return [m["t"] for m in messages if m["type"] == "tick"]
+
+
+def _states(messages: list[dict[str, Any]]) -> list[str]:
+    return [m["state"] for m in messages if "state" in m]
 
 
 def test_websocket_inject_burst_reaches_stuck(client: TestClient) -> None:
     with client.websocket_connect("/ws/live") as ws:
         start = ws.receive_json()
-        assert start["type"] == "start"
+        assert (start["type"], start["state"], start["speed"]) == ("start", "ready", 5)
+        assert start["tick"]["t"] == 0
 
-        ws.send_json({"type": "set_speed", "speed": 20})
+        # A burst set up before the start applies at 00:00.
         ws.send_json(
             {
                 "type": "inject_burst",
@@ -178,13 +200,17 @@ def test_websocket_inject_burst_reaches_stuck(client: TestClient) -> None:
                 "duration": start["burst_duration_s"],
             }
         )
+        assert _times(_replies(ws)) == []
+        ws.send_json({"type": "set_speed", "speed": 20})
+        ws.send_json({"type": "play"})
+        assert ws.receive_json() == {"type": "state", "state": "running"}
 
         statuses = []
         while "stuck" not in statuses:
             tick = ws.receive_json()
             assert set(tick) == TICK_FIELDS
             statuses.append(tick["status"])
-            assert tick["t"] < start["duration_s"] - 1
+            assert tick["t"] < start["duration_s"]
         assert "degraded" in statuses
 
 
@@ -208,67 +234,91 @@ def test_websocket_reports_bad_messages_and_keeps_running(client: TestClient) ->
         assert "overlaps" in next_error(ws)
 
 
-def test_websocket_reset_restarts_with_seed_and_keeps_controls(
-    client: TestClient,
-) -> None:
-    with client.websocket_connect("/ws/live") as ws:
-        start = ws.receive_json()
-        assert start["type"] == "start"
-        assert start["speed"] == 5
-        ws.send_json({"type": "set_policy", "name": "retry_budget"})
-        ws.send_json({"type": "set_speed", "speed": 20})
-        ws.send_json({"type": "reset", "seed": 7})
-        while (message := ws.receive_json())["type"] != "start":
-            pass
-        assert message["seed"] == 7
-        assert message["policy"] == "retry_budget"
-        assert message["speed"] == 20
-        assert ws.receive_json()["t"] == 0
-
-
-def test_websocket_step_advances_a_paused_run_by_exactly_that_much(
-    client: TestClient,
-) -> None:
-    def ticks_until_error(ws: Any) -> list[int]:
-        """Send a bad message and list the ticks that arrive before its reply."""
-        ws.send_text("not json")
-        ticks = []
-        while (message := ws.receive_json())["type"] == "tick":
-            ticks.append(message["t"])
-        assert message["type"] == "error"
-        return ticks
-
-    with client.websocket_connect("/ws/live") as ws:
-        assert ws.receive_json()["type"] == "start"
-        ws.send_json({"type": "set_speed", "speed": 20})
-        ws.send_json({"type": "set_paused", "paused": True})
-        last = ticks_until_error(ws)[-1]
-
-        time.sleep(0.05)  # ten ticks at this speed, if it were running
-        assert ticks_until_error(ws) == []
-        ws.send_json({"type": "step", "seconds": 1})
-        assert ticks_until_error(ws) == [last + 1]
-        ws.send_json({"type": "step", "seconds": 5})
-        assert ticks_until_error(ws) == list(range(last + 2, last + 7))
-
-        ws.send_json({"type": "set_paused", "paused": False})
-        assert ws.receive_json()["t"] == last + 7
-
-
-def test_websocket_step_stops_at_the_end_of_the_run(
+def test_websocket_sends_no_ticks_while_paused(
     client: TestClient, monkeypatch: pytest.MonkeyPatch
 ) -> None:
-    monkeypatch.setattr(app_module, "TICK_S", 100.0)  # only steps advance the run
-    monkeypatch.setattr(live_module, "LIVE_DURATION_S", 433.0)
+    monkeypatch.setattr(app_module, "TICK_S", 0.5)  # ten ticks a second at 5x
     with client.websocket_connect("/ws/live") as ws:
-        for _ in range(63):
-            ws.send_json({"type": "step", "seconds": 5})
-        messages = []
-        while (message := ws.receive_json())["type"] != "end":
-            messages.append(message)
-        assert messages[-1]["t"] == 432
-        ws.send_text("not json")
-        assert ws.receive_json()["type"] == "error"
+        ws.receive_json()
+        time.sleep(1)
+        assert _replies(ws) == []  # ready: nothing runs before play
+
+        ws.send_json({"type": "play"})
+        assert ws.receive_json()["state"] == "running"
+        assert ws.receive_json()["t"] == 1
+        ws.send_json({"type": "pause"})
+        assert _states(_replies(ws)) == ["paused"]
+        time.sleep(1)
+        assert _replies(ws) == []
+
+
+@pytest.mark.parametrize("paused", [True, False])
+def test_websocket_reset_goes_to_ready_and_never_plays(
+    client: TestClient, paused: bool
+) -> None:
+    with client.websocket_connect("/ws/live") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "set_policy", "name": "retry_budget"})
+        ws.send_json({"type": "set_speed", "speed": 20})
+        ws.send_json({"type": "play"})
+        while ws.receive_json()["type"] != "tick":
+            pass
+        if paused:
+            ws.send_json({"type": "pause"})
+        ws.send_json({"type": "reset", "seed": 7})
+        start = _replies(ws)[-1]
+        assert (start["type"], start["state"]) == ("start", "ready")
+        assert (start["tick"]["t"], start["tick"]["status"]) == (0, "ready")
+        assert (start["seed"], start["policy"]) == (7, "retry_budget")
+        assert start["speed"] == 20
+
+        time.sleep(0.2)  # forty ticks at this speed, if it were running
+        assert _replies(ws) == []
+
+
+def test_websocket_step_advances_exactly_n_seconds(client: TestClient) -> None:
+    with client.websocket_connect("/ws/live") as ws:
+        ws.receive_json()
+        now = 0
+        for seconds in (1, 5, 30):
+            ws.send_json({"type": "step", "seconds": seconds})
+            messages = _replies(ws)
+            assert _times(messages) == list(range(now + 1, now + seconds + 1))
+            assert _states(messages) == ["paused"]
+            now += seconds
+
+
+def test_websocket_step_while_running_pauses_first(client: TestClient) -> None:
+    with client.websocket_connect("/ws/live") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "play"})
+        ws.send_json({"type": "step", "seconds": 5})
+        messages = _replies(ws)
+        assert _states(messages) == ["running", "paused"]
+        paused_at = messages.index({"type": "state", "state": "paused"})
+        assert len(_times(messages[paused_at:])) == 5
+        time.sleep(0.1)
+        assert _replies(ws) == []
+
+
+def test_websocket_run_finishes_and_only_reset_leaves_that_state(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(live_module, "LIVE_DURATION_S", 313.0)
+    with client.websocket_connect("/ws/live") as ws:
+        ws.receive_json()
+        for _ in range(11):
+            ws.send_json({"type": "step", "seconds": 30})
+        messages = _replies(ws)
+        assert _times(messages) == list(range(1, 314))
+        assert _states(messages)[-1] == "finished"
+
+        ws.send_json({"type": "play"})
+        ws.send_json({"type": "pause"})
+        ws.send_json({"type": "step", "seconds": 1})
+        assert _replies(ws) == []
+        ws.send_json({"type": "reset", "seed": 1})
+        assert _states(_replies(ws)) == ["ready"]
 
 
 def test_replay_matches_batch_run(client: TestClient) -> None:

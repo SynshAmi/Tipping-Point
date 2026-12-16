@@ -1,5 +1,7 @@
 /* Values from DESIGN.md. */
 :root {
+  /* The same in both themes. */
+  --glacier: #62a7ea;
   --accent: #f2ea1e;
   --on-accent: #0c1b48;
 
@@ -27,9 +29,8 @@
   --ink: #0c1b48;
   --ink-muted: #2e4475;
   --rule: rgb(12 27 72 / 20%);
-  --stuck-text: var(--ink);
-  --burst-band: var(--accent);
-  --stuck-band: rgb(242 234 30 / 35%);
+  --strong: #0c1b48;
+  --on-strong: #eaf3fc;
 }
 
 :root[data-theme="dark"] {
@@ -39,7 +40,6 @@
   --ink: #cfe3f7;
   --ink-muted: #8db3de;
   --rule: rgb(207 227 247 / 18%);
-  --stuck-text: var(--accent);
-  --burst-band: rgb(242 234 30 / 35%);
-  --stuck-band: rgb(242 234 30 / 12%);
+  --strong: #62a7ea;
+  --on-strong: #0c1b48;
 }

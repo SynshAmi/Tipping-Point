@@ -1,6 +1,6 @@
-import { clock, describeEvent, percent } from "./labels";
-import { type Period, TimeChart } from "./TimeChart";
-import type { LiveEvent, Settings, Tick } from "./useLiveRun";
+import { percent } from "./labels";
+import { type Marker, TimeChart } from "./TimeChart";
+import type { Settings, Tick } from "./useLiveRun";
 
 interface Props {
   settings: Settings;
@@ -8,79 +8,44 @@ interface Props {
   /** The tick being viewed, and its time when that is not the live edge. */
   tick: Tick;
   viewedTime: number | null;
-  events: LiveEvent[];
-  bursts: Period[];
-  stuck: Period[];
+  markers: Marker[];
+  onSeek: (time: number) => void;
 }
 
-export function Details(props: Props) {
-  const { settings, ticks, tick, viewedTime, events, bursts, stuck } = props;
-  const period = `last ${settings.rolling_window_s} s`;
-  const sinceBurst = tick.seconds_since_burst_end;
+export function Details({ settings, ticks, tick, viewedTime, markers, onSeek }: Props) {
+  const { amplification, seconds_since_burst_end: sinceBurst } = tick;
+  const rows = {
+    "Rejected (429)": share(tick.rate_429),
+    "Retry amplification": amplification === null ? "No requests" : `${amplification.toFixed(2)}×`,
+    "Wasted requests": share(tick.wasted_request_share),
+    "Since burst ended": sinceBurst === null ? "Not yet" : `${sinceBurst} s`,
+    [`Research verdict (${settings.metastable_timeout_s} s)`]: tick.metastable_confirmed
+      ? "Metastable"
+      : "Not confirmed",
+  };
 
   return (
     <>
-      <div>
-        <dl className="detail-list">
-          <div>
-            <dt>Requests rejected with a 429, {period}</dt>
-            <dd>{share(tick.rate_429)}</dd>
+      <dl className="detail-list">
+        {Object.entries(rows).map(([label, value]) => (
+          <div key={label}>
+            <dt>{label}</dt>
+            <dd>{value}</dd>
           </div>
-          <div>
-            <dt>Amplification: requests sent per unique request, {period}</dt>
-            <dd>{tick.amplification === null ? "No requests" : tick.amplification.toFixed(2)}</dd>
-          </div>
-          <div>
-            <dt>Wasted requests, {period}</dt>
-            <dd>{share(tick.wasted_request_share)}</dd>
-          </div>
-          <div>
-            <dt>Time since burst end</dt>
-            <dd>{sinceBurst === null ? "No burst has ended" : `${sinceBurst} s`}</dd>
-          </div>
-          <div>
-            <dt>
-              Metastable by the research definition: no recovery within{" "}
-              {settings.metastable_timeout_s} s of burst end
-            </dt>
-            <dd>{tick.metastable_confirmed ? "Confirmed" : "Not confirmed"}</dd>
-          </div>
-        </dl>
-        <TimeChart
-          title="Load: requests sent per second"
-          summary={`${tick.requests_sent} requests sent in the last second, with capacity for ${Math.round(tick.capacity)}.`}
-          points={ticks.map((t) => ({
-            time: t.t + 1,
-            value: t.requests_sent,
-            reference: t.capacity,
-          }))}
-          startTime={settings.warmup_s}
-          viewedTime={viewedTime}
-          bursts={bursts}
-          stuck={stuck}
-          referenceName="Capacity"
-          axisStep={100}
-          format={(value) => `${Math.round(value)} requests/s`}
-        />
-      </div>
-      <section>
-        <h2 className="events-heading">Last 5 events</h2>
-        {events.length === 0 ? (
-          <p className="small">Nothing yet. Bursts and policy changes appear here.</p>
-        ) : (
-          <ol className="event-list">
-            {events
-              .slice(-5)
-              .reverse()
-              .map((event, i) => (
-                <li key={events.length - i}>
-                  <span>{clock(event.t)}</span>
-                  {describeEvent(event)}
-                </li>
-              ))}
-          </ol>
-        )}
-      </section>
+        ))}
+      </dl>
+      <TimeChart
+        title="Load: requests sent per second"
+        summary={`${tick.requests_sent} requests sent in the last second, with capacity for ${Math.round(tick.capacity)}.`}
+        points={ticks.map((t) => ({ time: t.t, value: t.requests_sent, reference: t.capacity }))}
+        viewedTime={viewedTime}
+        markers={markers}
+        referenceName="Capacity"
+        normal={Math.max(...ticks.map((t) => t.capacity))}
+        shadeAbove
+        format={(value) => `${Math.round(value)} requests/s`}
+        onSeek={onSeek}
+      />
     </>
   );
 }

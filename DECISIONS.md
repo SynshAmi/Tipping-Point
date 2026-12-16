@@ -120,6 +120,7 @@ Format: decision · why · rejected alternatives.
 - **Rejected:** a UI kit (`DESIGN.md` defines its own look).
 
 ### D28 — Live status rule
+- **Superseded by D33**, except `metastable_confirmed`.
 - **Why:** waiting 300 s to say STUCK makes the demo slow and hides what the chart already shows. Replaces the status part of D26.
 - **HEALTHY:** rolling 10 s goodput at or above 90% of baseline.
 - **DEGRADED:** below 90%, during a burst or less than 30 s (simulated) after it ends.
@@ -148,6 +149,7 @@ Format: decision · why · rejected alternatives.
 - **Rejected:** a second default in the web code (the two could drift apart).
 
 ### D32 — Lab layout: chart left, verdict right
+- **Partly superseded by D34:** playback, glacier only in the nav, the light status panel, the context sentence and the policy notes.
 - **Why:** review feedback. The full-width glacier band pushed the chart down, and the lemon block behind STUCK gave each status a different shape. Replaces the spacing part of D30; its time axis and reset rules stay.
 - **Layout:** two columns above 900 px. Context, inputs line, playback bar, chart and Details on the left; status, number, policy and Inject burst on the right. Glacier is used for the nav only.
 - **Status:** word, goodput bar and "NN% of normal" in every state. On the light panel the word stays navy, because lemon text there is unreadable. The bar has a thin outline for the same reason.
@@ -155,3 +157,23 @@ Format: decision · why · rejected alternatives.
 - **Playback details:** stepping back does not pause the run; Play or "Back to live" returns to the newest second. The cursor stops at 02:00, the first second with a baseline. A restarted run always plays. Speed moved from Setup to the playback bar, so there is one control for it.
 - **Policy and toggle notes:** checked against `policies.py` and `provider.py`. The retry budget allows a retry up to and including 10%, so its note says "within 10%".
 - **Rejected:** simulating again from an earlier time (slow, and a policy change during the run would have to be replayed too).
+
+### D33 — One goodput ratio for the live status
+- **Why:** the bar showed 10 s goodput while the status looked back 30 s, so the word and the number next to it could disagree.
+- **Rule:** the bar, "NN% of normal" and the status all use `goodput_ratio`: goodput over the last 30 s / baseline. The hero number and the chart stay at 10 s, the window of the research metrics.
+- **READY** at 00:00, **HEALTHY** until the first burst. Without a burst the ratio never fell below 84% (7 policies, 8 toggle combinations, 1200 s each), so this never hides a failure.
+- **After a burst:** HEALTHY at or above 90%. STUCK below 50%, at least 30 s after burst end, so the window holds no burst seconds. DEGRADED otherwise.
+- **Noise:** away from a burst, a healthy run stays HEALTHY down to 50%. Arrival noise alone puts the ratio below 90% for about 4% of the time. The page can therefore show HEALTHY next to 88%.
+- **Unchanged:** `metastable_confirmed` and the recovery metrics still follow the research definition (10 s window).
+- **Effect on D31:** the default burst still reaches STUCK 30 s after it ends, about 8 s at 5×.
+
+### D34 — Playback state machine and verdict column
+- **Why:** review feedback. A reset played by itself, the clock started at 02:00, and the status was easy to miss. Replaces the playback and status parts of D32 and the reset rule of D30.
+- **States:** the server owns ready, running, paused and finished, and creates no ticks outside running except for an explicit step. Viewing the past is only a cursor in the browser, because the server never needs to know about it.
+- **Messages:** `play`, `pause` and `step {1, 5, 30}` replace `set_paused`. The server reports each change as `state`. `reset` always ends in ready.
+- **Warmup:** runs inside the reset before the first message. `t = 0` on the wire is the end of the warmup, and the 20 minutes count from there.
+- **Burst while waiting:** allowed. It starts with the first simulated second after Start, Resume or a step, and the caption says so.
+- **Space:** a mouse click does not keep focus on a button, so Space stays start/pause after clicking. A button reached with Tab is pressed by Space as usual.
+- **Verdict column:** the background is the state in both themes, so the status reads from across a room. Lemon left the buttons to keep one meaning.
+- **Playback bar in two rows:** in one row, "Back to live" wrapped the bar and moved the chart under the pointer that had just clicked it.
+- **Rejected:** simulating the past again (see D32); a playback state in the browser only (it could disagree with the server).
