@@ -225,3 +225,7 @@ Format: decision · why · rejected alternatives.
 - **Inspected:** `openai/_constants.py` and `openai/_base_client.py` (`BaseClient._calculate_retry_timeout`).
 - **Behavior:** `DEFAULT_MAX_RETRIES = 2`. On 429, if `Retry-After` is present and `0 < retry_after <= 120` (`MAX_RETRY_AFTER_DELAY`), it returns `retry_after` verbatim with no jitter. Otherwise it computes `min(0.5 * 2**nb_retries, 8.0)` s and multiplies by `1 - 0.25 * random()` (0–25% downward jitter).
 - **Comparison with `SdkDefault`:** `SdkDefault` matches on `max_retries=2`, exact `Retry-After` honoring, and the `0.5 s` / `8.0 s` exponential bounds. The only difference is the 0–25% downward jitter when `Retry-After` is absent; when `Retry-After` is present (5 s in our mock), both wait the exact header value. `policies.py` is left unchanged.
+
+### D40 — Skip E6 (local model) for now
+- **Decision:** Skip optional E6 (Ollama local model behind the mock limiter) and move directly to Phase 8 (Gateway v0).
+- **Why:** E5 already validates the simulation model against real HTTP + the official OpenAI SDK (`4/4` configs pass, `0.0%` median recovery difference).

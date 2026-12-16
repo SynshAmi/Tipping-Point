@@ -82,16 +82,16 @@ gateway/        (Stage 3)
 ## Stage 3 — Real-world validation (+2–3 days)
 
 ### Phase 7 — Real HTTP
-**Status:** Next
+**Status:** Done (E5 passed)
 - 7.1 FastAPI mock provider (OpenAI format) reusing the provider logic, wall-clock time. [Carbon]
 - 7.2 Load generator using the official OpenAI Python SDK (`base_url` → mock). [Carbon]
 - 7.3 **E5:** sim vs real for 3–4 configs. Tolerance ±20%. [Carbon]
-- 7.4 Optional **E6:** small Ollama model behind the limiter for real latency/tokens. [Carbon]
+- 7.4 Optional **E6:** small Ollama model behind the limiter for real latency/tokens. *(Skipped — see D40)*
 
 **Done:** E5 logged; decision on CLI claim level written in `DECISIONS.md`.
 
 ### Phase 8 — Gateway v0
-**Status:** Not started
+**Status:** Next
 - 8.1 OpenAI-compatible proxy reusing the policy classes. [Carbon]
 - 8.2 **E7:** same burst with vs without gateway; overhead under normal load. [Carbon]
 

@@ -190,3 +190,4 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | `no_retry`, `failed_costs_quota` ON | 0/5 | 15.0 s | 0/3 | 15.0 s | 0.0% | PASS |
 
 - Conclusion: 4/4 configs pass: real OpenAI SDK HTTP runs match sim verdicts (`3/3` per config) and median recovery times (`0.0%` difference, well within ±20%).
+- Note: Real and sim runs are genuinely independent (for `c2_sdk_off` seed 1, `292/430` per-second goodput values differ, `max_abs_diff=8.0` tasks/s, `mean_abs_diff=1.2581` tasks/s; `c2_sdk_off` seed 3 recovers at `12.0 s` real vs `11.0 s` sim); the medians coincide because both use the same seeded Poisson arrivals and 10 s rolling window checked at 1 s resolution.
