@@ -44,7 +44,7 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 - Config + seed: `sdk_default`, `burst_capacity_fraction` in `{0.1..0.8}`, `burst_duration_s` in `{2,5,10,15,20,30,45,60}`, `seed` in `{1,2,3}` (192 runs per toggle config)
 - Result (metastable boundary, numbers only):
   - `E2_fcq` (`failed_costs_quota` only): `0/3` metastable at `dur=2s` (all fractions); `>= 2/3` metastable at `dur >= 5s` for `frac <= 0.6`, `dur >= 15s` for `frac=0.7`, `dur=60s` for `frac=0.8`. (`50/64` cells `>= 2/3` metastable.)
-  - `E2_cooldown` (`key_cooldown` only): `0/3` metastable at `dur=2s, 5s` (all fractions) and `frac >= 0.6` (all durations); `2/3` metastable in 5 cells (`(0.1,60s)`, `(0.3,15s)`, `(0.3,20s)`, `(0.3,60s)`, `(0.4,30s)`); `0` cells at `3/3` metastable.
+  - `E2_cooldown` (`key_cooldown` only, 10 seeds `1..10`): `0/10` metastable at `dur=2s, 5s` (all fractions) and `frac >= 0.6` (all durations); `>= 0.50` metastable in 7 cells (`(0.1,60s)=0.50`, `(0.2,30s)=0.50`, `(0.3,15s)=0.50`, `(0.3,20s)=0.60`, `(0.3,30s)=0.50`, `(0.3,60s)=0.70`, `(0.5,60s)=0.60`); max `0.70`.
   - `E2_all_on` (all toggles on): `0/3` metastable at `dur=2s` (all fractions); `>= 2/3` metastable at `dur >= 5s` for `frac <= 0.6`, `dur >= 15s` for `frac=0.7`, `dur=60s` for `frac=0.8`. (`50/64` cells `>= 2/3` metastable.)
 - Plot: `results/E2_fcq.png`, `results/E2_cooldown.png`, `results/E2_all_on.png`
 - Conclusion: Pending audit.
