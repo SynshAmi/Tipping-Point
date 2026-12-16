@@ -55,7 +55,9 @@
     "unique_calls": 26222,
     "tokens_used": 43037000,
     "wasted_tokens": 32488800,
-    "cooldown_time_s": 389.99999999999994
+    "cooldown_time_s": 389.99999999999994,
+    "final_goodput_ratio": 0.0,
+    "relapsed": false
   },
   "series": {
     "t_s": [

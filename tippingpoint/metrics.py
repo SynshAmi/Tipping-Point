@@ -111,7 +111,7 @@ class MetricsCollector:
             )
 
         burst_end_s = self.config.burst_start_s + self.config.burst_duration_s
-        first_check_s = int(burst_end_s) + 1
+        first_check_s = int(burst_end_s) + win
         threshold = self.config.recovered_threshold * baseline_goodput
 
         recovery_time_s: float | None = None
@@ -121,10 +121,6 @@ class MetricsCollector:
                 break
 
         recovered = recovery_time_s is not None
-        metastable = (
-            recovery_time_s is None
-            or recovery_time_s > self.config.metastable_timeout_s
-        )
         tail_win = min(120, self.n_buckets)
         final_goodput = (
             sum(self.tasks_completed[-tail_win:]) / tail_win
@@ -133,6 +129,11 @@ class MetricsCollector:
         )
         final_goodput_ratio = (
             final_goodput / baseline_goodput if baseline_goodput > 0 else 0.0
+        )
+        metastable = (
+            recovery_time_s is None
+            or recovery_time_s > self.config.metastable_timeout_s
+            or final_goodput_ratio < 0.5
         )
         relapsed = recovered and (
             final_goodput_ratio < self.config.recovered_threshold
