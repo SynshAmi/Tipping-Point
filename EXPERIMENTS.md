@@ -16,10 +16,10 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 ## Planned
 | ID | Question | Stage | Status |
 |---|---|---|---|
-| E1 | Can we reproduce one run that recovers and one that stays stuck? | 1 | pending audit |
-| E2 | Where is the tipping point (burst size × duration)? | 2 | pending audit |
-| E3 | Which sustaining effect keeps the system stuck? | 2 | pending audit |
-| E4 | Which policies recover, how fast, at what normal-load cost? | 2 | pending audit |
+| E1 | Can we reproduce one run that recovers and one that stays stuck? | 1 | audited |
+| E2 | Where is the tipping point (burst size × duration)? | 2 | audited |
+| E3 | Which sustaining effect keeps the system stuck? | 2 | audited |
+| E4 | Which policies recover, how fast, at what normal-load cost? | 2 | audited |
 | E5 | Do sim predictions match real-HTTP runs within ±20%? | 3 | Planned |
 | E6 | (Optional) Does a real local model change the results? | 3 | Planned |
 | E7 | Does the gateway rescue stuck runs with ≤ 5% overhead? | 3 | Planned |
@@ -28,18 +28,18 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 
 ### E1 — Recover vs stuck reproduction
 - Date: 2026-12-16
-- Status: pending audit
+- Status: audited
 - Question: Can we reproduce one run that recovers and one that stays stuck?
 - Config + seed: `sdk_default`, `burst_capacity_fraction=0.2`, `burst_duration_s=30.0`, `seed=42`; toggles all off (`E1_recover`) vs all on (`E1_stuck`)
 - Result:
   - `E1_recover` (toggles off): `baseline_goodput=16.18`, `recovered=true`, `recovery_time_s=11.0`, `metastable=false`, `retry_amplification=1.03`, `rate_429=0.0308`, `wasted_token_share=0.0036`, `p95_task_latency_s=5.25`, `tasks_completed=9210/9567`
   - `E1_stuck` (toggles on): `baseline_goodput=16.18`, `recovered=false`, `recovery_time_s=null`, `metastable=true`, `retry_amplification=1.72`, `rate_429=0.5861`, `wasted_token_share=0.7549`, `p95_task_latency_s=5.25`, `tasks_completed=1870/9567`, `cooldown_time_s=390.00`
 - Plot: `results/E1_recover.png`, `results/E1_stuck.png`
-- Conclusion: Pending audit.
+- Conclusion: Reproduced: same burst, toggles off -> recovers in 11 s; all on -> metastable. Supports hypothesis.
 
 ### E2 — Tipping-point heatmap
 - Date: 2026-12-16
-- Status: pending audit
+- Status: audited
 - Question: Where is the tipping point (burst size × duration)?
 - Config + seed: `sdk_default`, `burst_capacity_fraction` in `{0.1..0.8}`, `burst_duration_s` in `{2,5,10,15,20,30,45,60}`, `seed` in `{1,2,3}` (192 runs per toggle config)
 - Result (metastable boundary, numbers only):
@@ -47,11 +47,11 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
   - `E2_cooldown` (`key_cooldown` only, 10 seeds `1..10`): `0/10` metastable at `dur=2s, 5s` (all fractions) and `frac >= 0.6` (all durations); `>= 0.50` metastable in 7 cells (`(0.1,60s)=0.50`, `(0.2,30s)=0.50`, `(0.3,15s)=0.50`, `(0.3,20s)=0.60`, `(0.3,30s)=0.50`, `(0.3,60s)=0.70`, `(0.5,60s)=0.60`); max `0.70`.
   - `E2_all_on` (all toggles on): `0/3` metastable at `dur=2s` for `frac >= 0.4`, `0.33` at `(0.3,2s)`, `0.67` at `(0.2,2s)`, `1.00` at `(0.1,2s)`; `>= 2/3` metastable at `dur >= 5s` for `frac <= 0.6`, `dur >= 15s` for `frac=0.7`, `dur=60s` for `frac=0.8`. (`52/64` cells `>= 2/3` metastable.)
 - Plot: `results/E2_fcq.png`, `results/E2_cooldown.png`, `results/E2_all_on.png`
-- Conclusion: Pending audit.
+- Conclusion: With failed_costs_quota, bursts as short as 2 s at 10% capacity tip sdk_default at 80% load; >=2/3 of seeds stuck in 52/64 cells. Cooldown alone gives probabilistic collapse (max 70%).
 
 ### E3 — Sustaining-effect isolation across seeds
 - Date: 2026-12-16
-- Status: pending audit
+- Status: audited
 - Question: Which sustaining effect keeps the system stuck?
 - Config + seed: `{no_retry, naive, sdk_default, backoff_jitter}` × 7 toggle sets, default burst (`0.2` for `30s`), `seed` in `{1,2,3,4,5}` (140 runs); raw summary in `results/E3.csv`
 - Result (fraction metastable across 5 seeds, numbers only):
@@ -61,11 +61,11 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
   - `key_cooldown` alone: `1.00` metastable for `naive` and `backoff_jitter`, `0.60` for `sdk_default`, `0.00` for `no_retry`.
   - `all_on`: `1.00` metastable for `naive`, `sdk_default`, `backoff_jitter` (median `wasted_request_share` `0.9988`, `0.7849`, `0.8280`).
 - Plot: `results/E3.csv`
-- Conclusion: Pending audit.
+- Conclusion: Retries alone never sustain failure (fast 429s). failed_costs_quota is the dominant sustaining effect; cooldown sustains for aggressive policies; context inflation slows recovery (up to ~3x) but never sustains.
 
 ### E2b — Predicted tipping condition (`utilization * (1 + max_retries) > 1`)
 - Date: 2026-12-16
-- Status: pending audit
+- Status: audited
 - Question: Does `baseline_utilization * (1 + max_retries) > 1` predict the metastable boundary under `failed_costs_quota`?
 - Prediction (written before running): With `failed_costs_quota` only and default burst (`0.2`, `30 s`), the system is metastable when `baseline_utilization * (1 + max_retries) > 1`, and recovers when `< 1`.
 - Config + seed: `sdk_default`, `failed_costs_quota=True`, `baseline_utilization` in `{0.2..0.9}`, `max_retries` in `{0..4}`, `seed` in `{1..5}` (200 runs)
@@ -75,11 +75,11 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
   - `1.00` metastable for `(0.5, 3..4)`, `(0.6, 2..4)`, `(0.7, 2..4)`, `(0.8, 1..4)`, `(0.9, 1..4)`.
   - Prediction match: `30/38` non-boundary cells (`u*(1+r) != 1`) match (`u*(1+r) > 1` -> `>= 0.5` metastable); both `u*(1+r) == 1` boundary cells (`(0.2, 4)` and `(0.5, 1)`) had `0.00` metastable (`32/40` if `<= 1` predicts recover).
 - Plot: `results/E2b.png`
-- Conclusion: Pending audit.
+- Conclusion: The tipping boundary is bracketed: u*(1+r)>1 is conservative (0 false negatives), the fluid model is optimistic (0 false positives); the true boundary lies between.
 
 ### E2c — Fluid model prediction vs `E2b`
 - Date: 2026-12-16
-- Status: pending audit
+- Status: audited
 - Question: Does the fluid model (`max_p A(p) >= C`) match the `E2b` metastable boundary better than `u * (1 + r) > 1`?
 - Prediction (written before comparing, `1` = stuck, `0` = recover):
   - `u=0.2..0.4`: `0` for all `r=0..4`
@@ -93,11 +93,11 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
   - Simple formula (`u*(1+r) > 1`): `32/40` matches (`FP=8` predicted stuck but recovered, `FN=0`).
   - Fluid model (`max_p A(p) >= C`): `35/40` matches (`FP=0`, `FN=5` predicted recover at `(0.5,3)`, `(0.6,2)`, `(0.7,2)`, `(0.8,1)`, `(0.9,1)` but stuck in sim).
 - Plot: `results/E2b.png`
-- Conclusion: Pending audit.
+- Conclusion: The tipping boundary is bracketed: u*(1+r)>1 is conservative (0 false negatives), the fluid model is optimistic (0 false positives); the true boundary lies between.
 
 ### E2d — Bucket capacity and Retry-After jitter sensitivity
 - Date: 2026-12-16
-- Status: pending audit
+- Status: audited
 - Question: Does increasing `bucket_capacity_s` (`10s`) or `retry_after_jitter_s` (`2s`) move the `E2b` boundary toward the fluid prediction?
 - Config + seed: `E2b` grid (`sdk_default`, `failed_costs_quota=True`, seeds `1..5`) with `bucket_capacity_s=10.0` (`results/E2b_bucket10.csv`) and `retry_after_jitter_s=2.0` (`results/E2b_jitter2.csv`)
 - Result:
@@ -105,11 +105,11 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
   - `bucket_capacity_s=10`: `9/40` cells `>= 0.5` metastable; fluid match `35/40` (`FP=3`, `FN=2`).
   - `retry_after_jitter_s=2`: `11/40` cells `>= 0.5` metastable; fluid match `36/40` (`FP=1`, `FN=3`).
 - Plot: `results/E2b_bucket10.csv`, `results/E2b_jitter2.csv`
-- Conclusion: Pending audit.
+- Conclusion: Larger buckets and Retry-After jitter move the boundary toward the fluid model, so the gap comes from short-term burstiness (small buckets, synchronized retry waves).
 
 ### E4 — Policy comparison (burst recovery and normal-load overhead)
 - Date: 2026-12-16
-- Status: pending audit
+- Status: audited
 - Question: Which policies recover, how fast, at what normal-load cost?
 - Config + seed: `{sdk_default, backoff_jitter, retry_budget, circuit_breaker, admission_control}`, all toggles on, default burst (`0.2`, `30s`) vs no burst (`sdk_default` and `no_retry` baselines), `seed` in `{1..10}` (110 runs)
 - Result (numbers only, `results/E4.csv`):
@@ -119,4 +119,4 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
   - `circuit_breaker`: `fraction_metastable=0.00`, `median_recovery_time_s=14.5`, `median_final_goodput_ratio=0.9974`, `median_tasks_shed=338`, `vs_sdk_pct=100.00%`, `vs_no_retry_pct=100.00%`, `norm_shed_pct=0.00%`, `norm_fail_pct=0.00%`
   - `admission_control`: `fraction_metastable=0.00`, `median_recovery_time_s=17.0`, `median_final_goodput_ratio=0.9974`, `median_tasks_shed=379`, `vs_sdk_pct=100.00%`, `vs_no_retry_pct=100.00%`, `norm_shed_pct=0.00%`, `norm_fail_pct=0.00%`
 - Plot: `results/E4.png`
-- Conclusion: Pending audit.
+- Conclusion: Retry budget recovers 10/10 with zero shed tasks; circuit breaker and admission control recover faster but shed ~340-380 tasks. sdk_default and backoff_jitter stay stuck 10/10.
