@@ -36,15 +36,21 @@ def _run_one(task: tuple[str, bool, int]) -> dict[str, Any]:
     )
     res = run_simulation(cfg)
     s = res["summary"]
+    warmup_idx = int(cfg.warmup_s)
     post_warmup_gp = (
-        sum(res["series"]["tasks_completed"][int(cfg.warmup_s) :])
+        sum(res["series"]["tasks_completed"][warmup_idx:])
         / (cfg.total_duration_s - cfg.warmup_s)
     )
+    arr = s["tasks_arrived"]
+    shed_pct = 100.0 * s["tasks_shed"] / arr if arr > 0 else 0.0
+    fail_pct = 100.0 * s["tasks_failed"] / arr if arr > 0 else 0.0
     return {
         "policy": policy,
         "burst_enabled": burst_enabled,
         "seed": seed,
         "post_warmup_goodput": post_warmup_gp,
+        "shed_pct": shed_pct,
+        "fail_pct": fail_pct,
         **s,
     }
 
@@ -58,15 +64,16 @@ def main() -> None:
     with multiprocessing.Pool() as pool:
         raw = pool.map(_run_one, tasks)
 
-    no_retry_norm = float(
-        np.median(
-            [
-                r["post_warmup_goodput"]
-                for r in raw
-                if r["policy"] == "no_retry" and not r["burst_enabled"]
-            ]
-        )
-    )
+    sdk_norm_by_seed = {
+        r["seed"]: r["post_warmup_goodput"]
+        for r in raw
+        if r["policy"] == "sdk_default" and not r["burst_enabled"]
+    }
+    no_retry_norm_by_seed = {
+        r["seed"]: r["post_warmup_goodput"]
+        for r in raw
+        if r["policy"] == "no_retry" and not r["burst_enabled"]
+    }
 
     e4_rows: list[dict[str, Any]] = []
     for policy in POLICIES:
@@ -89,8 +96,19 @@ def main() -> None:
             float(np.median([r["final_goodput_ratio"] for r in burst_runs])), 4
         )
         med_shed = int(np.median([r["tasks_shed"] for r in burst_runs]))
-        norm_gp = float(np.median([r["post_warmup_goodput"] for r in norm_runs]))
-        norm_pct = round(100.0 * norm_gp / no_retry_norm, 2)
+
+        vs_sdk = [
+            100.0 * r["post_warmup_goodput"] / sdk_norm_by_seed[r["seed"]]
+            for r in norm_runs
+        ]
+        vs_no_retry = [
+            100.0 * r["post_warmup_goodput"] / no_retry_norm_by_seed[r["seed"]]
+            for r in norm_runs
+        ]
+        norm_vs_sdk_pct = round(float(np.mean(vs_sdk)), 2)
+        norm_vs_no_retry_pct = round(float(np.mean(vs_no_retry)), 2)
+        norm_shed_pct = round(float(np.mean([r["shed_pct"] for r in norm_runs])), 2)
+        norm_fail_pct = round(float(np.mean([r["fail_pct"] for r in norm_runs])), 2)
 
         e4_rows.append(
             {
@@ -99,7 +117,10 @@ def main() -> None:
                 "median_recovery_time_s": med_rec,
                 "median_final_goodput_ratio": med_final,
                 "median_tasks_shed": med_shed,
-                "normal_load_goodput_pct": norm_pct,
+                "normal_load_vs_sdk_pct": norm_vs_sdk_pct,
+                "normal_load_vs_no_retry_pct": norm_vs_no_retry_pct,
+                "normal_load_shed_pct": norm_shed_pct,
+                "normal_load_fail_pct": norm_fail_pct,
             }
         )
 
@@ -109,7 +130,6 @@ def main() -> None:
         w.writeheader()
         w.writerows(e4_rows)
 
-    # Bar plot of fraction metastable and normal-load goodput %
     fig, (ax1, ax2) = plt.subplots(1, 2, figsize=(11, 4.5))
     names = [r["policy"] for r in e4_rows]
     ax1.bar(names, [r["fraction_metastable"] for r in e4_rows], color="tomato")
@@ -118,10 +138,14 @@ def main() -> None:
     ax1.set_title("E4: Metastable Rate (all toggles on, seeds 1..10)")
     ax1.tick_params(axis="x", rotation=25)
 
-    ax2.bar(names, [r["normal_load_goodput_pct"] for r in e4_rows], color="steelblue")
+    ax2.bar(
+        names,
+        [r["normal_load_vs_sdk_pct"] for r in e4_rows],
+        color="steelblue",
+    )
     ax2.axhline(95.0, color="green", linestyle="--", label="95% target")
     ax2.set_ylim(0, 105)
-    ax2.set_ylabel("Normal-load goodput (% of no_retry)")
+    ax2.set_ylabel("Normal-load goodput (% of sdk_default)")
     ax2.set_title("E4: Normal-Load Throughput")
     ax2.tick_params(axis="x", rotation=25)
     ax2.legend()
@@ -136,7 +160,10 @@ def main() -> None:
         "median_recovery_time_s",
         "median_final_goodput_ratio",
         "median_tasks_shed",
-        "normal_load_pct",
+        "vs_sdk_pct",
+        "vs_no_retry_pct",
+        "norm_shed_pct",
+        "norm_fail_pct",
     )
     print(" | ".join(header))
     print(" | ".join(["---"] * len(header)))
@@ -144,7 +171,9 @@ def main() -> None:
         print(
             f"{r['policy']} | {r['fraction_metastable']:.2f} | "
             f"{r['median_recovery_time_s']} | {r['median_final_goodput_ratio']:.4f} | "
-            f"{r['median_tasks_shed']} | {r['normal_load_goodput_pct']:.2f}%"
+            f"{r['median_tasks_shed']} | {r['normal_load_vs_sdk_pct']:.2f}% | "
+            f"{r['normal_load_vs_no_retry_pct']:.2f}% | "
+            f"{r['normal_load_shed_pct']:.2f}% | {r['normal_load_fail_pct']:.2f}%"
         )
 
 

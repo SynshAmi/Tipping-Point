@@ -111,12 +111,12 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 - Date: 2026-12-16
 - Status: pending audit
 - Question: Which policies recover, how fast, at what normal-load cost?
-- Config + seed: `{sdk_default, backoff_jitter, retry_budget, circuit_breaker, admission_control}`, all toggles on, default burst (`0.2`, `30s`) vs no burst (`no_retry` baseline), `seed` in `{1..10}` (110 runs)
+- Config + seed: `{sdk_default, backoff_jitter, retry_budget, circuit_breaker, admission_control}`, all toggles on, default burst (`0.2`, `30s`) vs no burst (`sdk_default` and `no_retry` baselines), `seed` in `{1..10}` (110 runs)
 - Result (numbers only, `results/E4.csv`):
-  - `sdk_default`: `fraction_metastable=1.00`, `median_recovery_time_s=null`, `median_final_goodput_ratio=0.0000`, `median_tasks_shed=0`, `normal_load_pct=100.00%`
-  - `backoff_jitter`: `fraction_metastable=1.00`, `median_recovery_time_s=null`, `median_final_goodput_ratio=0.0000`, `median_tasks_shed=0`, `normal_load_pct=100.00%`
-  - `retry_budget`: `fraction_metastable=0.00`, `median_recovery_time_s=23.0`, `median_final_goodput_ratio=0.9974`, `median_tasks_shed=0`, `normal_load_pct=100.00%`
-  - `circuit_breaker`: `fraction_metastable=0.00`, `median_recovery_time_s=14.5`, `median_final_goodput_ratio=0.9974`, `median_tasks_shed=338`, `normal_load_pct=100.00%`
-  - `admission_control`: `fraction_metastable=0.00`, `median_recovery_time_s=17.0`, `median_final_goodput_ratio=0.9974`, `median_tasks_shed=379`, `normal_load_pct=100.00%`
+  - `sdk_default`: `fraction_metastable=1.00`, `median_recovery_time_s=null`, `median_final_goodput_ratio=0.0000`, `median_tasks_shed=0`, `vs_sdk_pct=100.00%`, `vs_no_retry_pct=100.00%`, `norm_shed_pct=0.00%`, `norm_fail_pct=0.00%`
+  - `backoff_jitter`: `fraction_metastable=1.00`, `median_recovery_time_s=null`, `median_final_goodput_ratio=0.0000`, `median_tasks_shed=0`, `vs_sdk_pct=100.00%`, `vs_no_retry_pct=100.00%`, `norm_shed_pct=0.00%`, `norm_fail_pct=0.00%`
+  - `retry_budget`: `fraction_metastable=0.00`, `median_recovery_time_s=23.0`, `median_final_goodput_ratio=0.9974`, `median_tasks_shed=0`, `vs_sdk_pct=100.00%`, `vs_no_retry_pct=100.00%`, `norm_shed_pct=0.00%`, `norm_fail_pct=0.00%`
+  - `circuit_breaker`: `fraction_metastable=0.00`, `median_recovery_time_s=14.5`, `median_final_goodput_ratio=0.9974`, `median_tasks_shed=338`, `vs_sdk_pct=100.00%`, `vs_no_retry_pct=100.00%`, `norm_shed_pct=0.00%`, `norm_fail_pct=0.00%`
+  - `admission_control`: `fraction_metastable=0.00`, `median_recovery_time_s=17.0`, `median_final_goodput_ratio=0.9974`, `median_tasks_shed=379`, `vs_sdk_pct=100.00%`, `vs_no_retry_pct=100.00%`, `norm_shed_pct=0.00%`, `norm_fail_pct=0.00%`
 - Plot: `results/E4.png`
 - Conclusion: Pending audit.
