@@ -122,6 +122,8 @@ test("speed and step controls swap without moving anything", async ({ page }) =>
         return [x, y, width];
       }),
     );
+  // The text is wider in the fallback font.
+  await page.evaluate(() => document.fonts.ready);
   const ready = await places();
   await main(page).click();
   await expect(speeds(page)).toBeVisible();
