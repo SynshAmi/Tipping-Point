@@ -25,7 +25,7 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | E4f | Which policies prevent collapse under `failed_costs_quota` only? | 2 | logged |
 | E5 | Do sim predictions match real-HTTP runs within ±20%? | 3 | logged |
 | E6 | (Optional) Does a real local model change the results? | 3 | Planned |
-| E7 | Does the gateway rescue stuck runs with ≤ 5% overhead? | 3 | Planned |
+| E7 | Does the gateway rescue stuck runs with ≤ 5% overhead? | 3 | logged (FAIL) |
 
 ## Log
 
@@ -191,3 +191,29 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 
 - Conclusion: 4/4 configs pass: real OpenAI SDK HTTP runs match sim verdicts (`3/3` per config) and median recovery times (`0.0%` difference, well within ±20%).
 - Note: Real and sim runs are genuinely independent (for `c2_sdk_off` seed 1, `292/430` per-second goodput values differ, `max_abs_diff=8.0` tasks/s, `mean_abs_diff=1.2581` tasks/s; `c2_sdk_off` seed 3 recovers at `12.0 s` real vs `11.0 s` sim); the medians coincide because both use the same seeded Poisson arrivals and 10 s rolling window checked at 1 s resolution.
+
+### E7 — Gateway v0 prevention, rescue, and normal-load overhead
+- Date: 2026-12-17
+- Status: logged
+- Question: Does `gateway` v0 prevent and rescue stuck runs with `<= 5%` normal-load overhead?
+- Config + seed: Real HTTP, unmodified `AsyncOpenAI(max_retries=2)` clients, `failed_costs_quota=True` at mock (`6000 RPM`, `7,000,000 TPM`), burst `0.2` for `10s`, 80% utilization, seeds `1..3` (`experiments/run_e7.py`, raw JSONs in `results/real/e7_*.json`).
+- Prediction (written before running):
+  - Config 1 (direct to mock, no gateway) and Config 2 (gateway `passthrough`): `3/3` stuck.
+  - Config 3 (gateway `retry_budget`) and Config 4 (gateway `retry_budget` + `retry_after_jitter_s=2`): `0/3` stuck (prevent collapse).
+  - Config 5 (rescue: `passthrough` -> `retry_budget` at `burst_end + 60 s`): `3/3` rescued (`0/3` stuck).
+  - Overhead (no burst, `retry_budget` gateway vs direct): goodput `>= 95%` (`<= 5%` overhead).
+- Result:
+
+| Config | Stuck (3 seeds) | Median recovery | Median final goodput ratio | Pass |
+|---|---|---|---|---|
+| 1. Direct to mock (no gateway, E5 c1) | 3/3 | — | 0.0856 | — |
+| 2. Gateway `passthrough` | 3/3 | — | 0.1225 | — |
+| 3. Gateway `retry_budget` | 3/3 | — | 0.3904 | **FAIL** |
+| 4. Gateway `retry_budget` + `jitter=2s` | 2/3 | 16.0 s (1/3) | 0.3446 | **FAIL** |
+| 5. Rescue (`passthrough` -> `retry_budget`) | 1/3 | 61.5 s (2/3) | 0.7817 | — |
+
+- Normal-load overhead (no burst, seeds `1..3`, Config 3 vs Config 1):
+  - Direct (`e7_noburst_direct`): mean goodput `16.0919` tasks/s (`16.0459`, `16.2757`, `15.9541`), mean p95 latency `5.3437 s`.
+  - Gateway `retry_budget` (`e7_noburst_budget`): mean goodput `12.0568` tasks/s (`6.1405`, `16.2784`, `13.7514`), mean p95 latency `19.6886 s`.
+  - Goodput ratio `74.92%` (`25.08%` overhead, fails `>= 95%`), added p95 latency `+14.3449 s` (**FAIL**).
+- Conclusion: **FAIL** — `gateway` v0 improves final goodput (`0.39` vs `0.09` direct) and rescues `2/3` runs in Config 5, but fails both prevention (`3/3` stuck in Config 3, `2/3` stuck in Config 4) and normal-load overhead (`74.92%` goodput, `+14.34 s` p95) because shedding a retry with `429` causes unmodified `sdk_default` clients to sleep `5 s` and retry again rather than failing fast.
