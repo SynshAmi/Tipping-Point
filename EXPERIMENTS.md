@@ -23,7 +23,7 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | E4b | Which policies rescue a run that is already stuck? | 2 | logged |
 | E4c | Does Retry-After jitter change whether `admission_control` rescues a stuck run? | 2 | logged |
 | E4f | Which policies prevent collapse under `failed_costs_quota` only? | 2 | logged |
-| E5 | Do sim predictions match real-HTTP runs within ±20%? | 3 | Planned |
+| E5 | Do sim predictions match real-HTTP runs within ±20%? | 3 | logged |
 | E6 | (Optional) Does a real local model change the results? | 3 | Planned |
 | E7 | Does the gateway rescue stuck runs with ≤ 5% overhead? | 3 | Planned |
 
@@ -169,3 +169,24 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
   - `circuit_breaker`: `fraction_metastable=0.00`, `median_recovery_time_s=14.5`, `median_final_goodput_ratio=0.9974`, `median_tasks_shed=338`, `vs_sdk_pct=100.00%`, `vs_no_retry_pct=100.00%`, `norm_shed_pct=0.00%`, `norm_fail_pct=0.00%`
   - `admission_control`: `fraction_metastable=0.00`, `median_recovery_time_s=17.0`, `median_final_goodput_ratio=0.9974`, `median_tasks_shed=379`, `vs_sdk_pct=100.00%`, `vs_no_retry_pct=100.00%`, `norm_shed_pct=0.00%`, `norm_fail_pct=0.00%`
 - Note: `circuit_breaker` and `admission_control` match E4 (`338` and `379` shed, `14.5 s` and `17.0 s` recovery) because in E4 the single 15 s `key_cooldown` finishes during the 30 s burst and `context_inflation` (+100 tokens/retry) never causes TPM to bind or alters task admission.
+
+### E5 — Sim vs real HTTP (OpenAI SDK against mock provider)
+- Date: 2026-12-16
+- Status: logged
+- Question: Do sim predictions match real-HTTP runs (verdict in >= 2/3 runs, median recovery within ±20%)?
+- Config + seed: 4 configs at 80% utilization (`6000 RPM`, `7,000,000 TPM`), burst `0.2` for `10s`, warmup `60s`, baseline `60s`, `300s` post-burst (`total_duration_s=430s`), real seeds `1..3` (`experiments/run_e5.py`, raw JSONs in `results/real/`) vs sim seeds `1..5`. Baseline HTTP send rate check: `83.40 req/s` (`104.2%` of `80.0 req/s` target, within 5%; no scaling needed).
+- Prediction (written before running, 5 sim seeds `1..5`, burst `0.2` for `10s`, 80% utilization):
+  - `sdk_default`, `failed_costs_quota` ON: `5/5` stuck (`1.00`), median recovery `null`
+  - `sdk_default`, all toggles OFF: `0/5` stuck (`0.00`), median recovery `11.0 s`
+  - `retry_budget`, `failed_costs_quota` ON: `0/5` stuck (`0.00`), median recovery `16.0 s`
+  - `no_retry`, `failed_costs_quota` ON: `0/5` stuck (`0.00`), median recovery `15.0 s`
+- Result:
+
+| Config | Sim stuck (5 seeds) | Sim med recovery | Real stuck (3 seeds) | Real med recovery | Diff | Pass |
+|---|---|---|---|---|---|---|
+| `sdk_default`, `failed_costs_quota` ON | 5/5 | — | 3/3 | — | — | PASS |
+| `sdk_default`, all toggles OFF | 0/5 | 11.0 s | 0/3 | 11.0 s | 0.0% | PASS |
+| `retry_budget`, `failed_costs_quota` ON | 0/5 | 16.0 s | 0/3 | 16.0 s | 0.0% | PASS |
+| `no_retry`, `failed_costs_quota` ON | 0/5 | 15.0 s | 0/3 | 15.0 s | 0.0% | PASS |
+
+- Conclusion: 4/4 configs pass: real OpenAI SDK HTTP runs match sim verdicts (`3/3` per config) and median recovery times (`0.0%` difference, well within ±20%).
