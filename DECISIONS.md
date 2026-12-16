@@ -234,3 +234,7 @@ Format: decision · why · rejected alternatives.
 - **Inspected:** `openai/_base_client.py` (`BaseClient._build_headers`).
 - **Behavior:** The SDK sets `X-Stainless-Retry-Count: str(retries_taken)` on every request (`"0"` on the first attempt, `"1"`, `"2"`, ... on retries).
 - **Decision:** `gateway` uses `X-Stainless-Retry-Count` (> 0) to distinguish client retries from first attempts without requiring any client-side changes beyond `base_url`.
+
+### D42 — Gateway subprocess isolation and pool/timeout settings
+- **Root cause found:** In-process threads for mock, gateway, and load generator contended on the Python GIL, stalling request forwarding (`~28–33 req/s` for 1 s) and then flushing a `~99–132 req/s` wave into the mock's 1 s token bucket, triggering `429` collapse even with no burst (`passthrough` seeds 2 and 3 fell to `41.8%` and `15.7%` of direct goodput).
+- **Fix:** Raise `gateway` `httpx.AsyncClient` pool limits (`max_connections=1000`, `max_keepalive_connections=500`, `keepalive_expiry=30.0`) with explicit `Timeout(connect=10.0, read=65.0, write=10.0, pool=10.0)`, run mock and gateway in separate single-worker `uvicorn` processes (`--workers 1 --timeout-keep-alive 60`) so shared policy state stays in-process without GIL contention.

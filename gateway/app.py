@@ -56,11 +56,11 @@ def create_app(
         kwargs: dict[str, Any] = {
             "base_url": target,
             "limits": httpx.Limits(
-                max_connections=500,
-                max_keepalive_connections=200,
-                keepalive_expiry=2.0,
+                max_connections=1000,
+                max_keepalive_connections=500,
+                keepalive_expiry=30.0,
             ),
-            "timeout": 65.0,
+            "timeout": httpx.Timeout(connect=10.0, read=65.0, write=10.0, pool=10.0),
         }
         if transport is not None:
             kwargs["transport"] = transport
