@@ -97,3 +97,16 @@ Format: decision · why · rejected alternatives.
 ### D24 — Per-run sweep JSONs are not committed
 - **Why:** Per-run sweep JSONs are not committed (too large). Dashboard replay re-runs the simulation from the cell's config + seed, which is deterministic and gives identical results.
 - **Rejected:** committing hundreds of MB of per-run sweep JSONs into git.
+
+### D25 — Engine can be stepped and changed mid-run (`Simulation`)
+- **Why:** the live dashboard needs chunked stepping, runtime bursts, policy swaps and toggle flips. `run_simulation` is now one `Simulation` advanced to the end, so batch and live use the same code and batch outputs are byte-identical.
+- **Rules:** a switched-in policy starts with empty state and also governs tasks already in flight; quota debt survives turning `failed_costs_quota` off; a burst that overlaps another is rejected, so "burst end" is always one moment.
+- **Rejected:** a separate live engine (would drift from the research); changing `policies.py`.
+
+### D26 — How MVP definitions apply to a live run
+- **Why:** MVP definitions describe a finished run; a live run needs a status every second.
+- **Status:** `degraded` from burst start until recovered (MVP definition), or when rolling goodput falls below 50% of baseline; `stuck` when still not recovered 300 s after burst end; otherwise `healthy`. A stuck run can become healthy again, e.g. after a policy switch. Batch `metastable` is unchanged.
+- **Baseline:** 60 s before the burst. If those 60 s were not healthy, the previous baseline is kept, so a second burst during an outage is not compared with the outage.
+- **Ratios:** 429 rate, amplification and wasted request share cover the last 10 s. 429 rate and wasted share divide by requests whose outcome was decided in the window, so they stay between 0 and 1. They are not comparable with the whole-run values in `EXPERIMENTS.md`.
+- **Start:** warmup and the first baseline window (120 s) are sent at once, unpaced, so every burst has a valid baseline. Live runs last 1,200 s.
+- **Rejected:** calling a run stuck before 300 s; making the viewer wait 120 s before the first burst.

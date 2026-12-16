@@ -12,7 +12,14 @@ dependencies = [
     "numpy",
     "matplotlib",
     "pytest",
+    "fastapi",
+    "uvicorn[standard]",
+    "httpx",
 ]
 
 [tool.setuptools.packages.find]
 include = ["tippingpoint*"]
+
+[tool.pytest.ini_options]
+testpaths = ["tests"]
+pythonpath = ["."]
