@@ -5,6 +5,7 @@ import { App } from "./App";
 import { EmptyPage } from "./EmptyPage";
 import { loadFindings } from "./findings/data";
 import { Findings, FindingsError } from "./findings/Findings";
+import { HowItWorks } from "./how-it-works/HowItWorks";
 import { Lab } from "./lab/Lab";
 import "./tokens.css";
 import "./base.css";
@@ -21,7 +22,7 @@ const router = createBrowserRouter([
         hydrateFallbackElement: <EmptyPage title="Findings" />,
         errorElement: <FindingsError />,
       },
-      { path: "how-it-works", element: <EmptyPage title="How it works" /> },
+      { path: "how-it-works", element: <HowItWorks /> },
       { path: "*", element: <EmptyPage title="Page not found" /> },
     ],
   },
