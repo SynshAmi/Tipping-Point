@@ -10,6 +10,7 @@ from fastapi.responses import JSONResponse
 import httpx
 import numpy as np
 from pydantic import BaseModel
+from starlette.requests import ClientDisconnect
 
 from tippingpoint.policies import RetryBudget
 
@@ -54,7 +55,11 @@ def create_app(
     def _make_client() -> httpx.AsyncClient:
         kwargs: dict[str, Any] = {
             "base_url": target,
-            "limits": httpx.Limits(max_connections=500, max_keepalive_connections=200),
+            "limits": httpx.Limits(
+                max_connections=500,
+                max_keepalive_connections=200,
+                keepalive_expiry=2.0,
+            ),
             "timeout": 65.0,
         }
         if transport is not None:
@@ -84,7 +89,10 @@ def create_app(
 
     @app.post("/v1/chat/completions")
     async def chat_completions(request: Request) -> Response:
-        body = await request.body()
+        try:
+            body = await request.body()
+        except ClientDisconnect:
+            return Response(status_code=499)
         raw_retry = request.headers.get("x-stainless-retry-count", "0")
         try:
             retry_count = int(raw_retry)
@@ -120,11 +128,17 @@ def create_app(
             if k.lower() not in ("host", "content-length")
         }
         state["forwarded"] += 1
-        upstream_resp = await client.post(
-            "/v1/chat/completions",
-            content=body,
-            headers=forward_headers,
-        )
+        try:
+            upstream_resp = await client.post(
+                "/v1/chat/completions",
+                content=body,
+                headers=forward_headers,
+            )
+        except httpx.RequestError as exc:
+            return JSONResponse(
+                status_code=502,
+                content={"error": {"message": str(exc), "type": "upstream_error"}},
+            )
         t_resp = _now()
 
         if upstream_resp.status_code == 429:
