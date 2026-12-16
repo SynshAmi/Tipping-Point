@@ -85,3 +85,7 @@ Format: decision · why · rejected alternatives.
 ### D21 — Relapse check (`final_goodput_ratio` and `relapsed`)
 - **Why:** First-crossing recovery can be fooled by a backlog-drain spike; relapse check added (`final_goodput_ratio = mean goodput over last 120 s / baseline`, `relapsed = recovered and final_goodput_ratio < 0.9`).
 - **Rejected:** changing the `Recovered` definition mid-experiment.
+
+### D22 — 1 s token bucket capacity limitation
+- **Why:** Token buckets hold 1 s of capacity, stricter than real per-minute windows; may make metastability easier to reach. Limitation.
+- **Rejected:** modeling 60 s bursty buckets in Stage 1/2 (kept 1 s smoothing for clean continuous rate limiting).
