@@ -132,3 +132,10 @@ Format: decision · why · rejected alternatives.
 - **What:** `failed_costs_quota` on, `sdk_default` policy, burst preset 0.2 capacity for 10 s. Batch defaults in `Config` are unchanged.
 - **Why:** matches OpenAI's documented behavior that failed requests count toward rate limits. With these settings the run stayed metastable in 11 of 11 seeds tried (42 and 1–10), so the first click shows the failure.
 - **Rejected:** all toggles off (the burst recovers by itself, so there is nothing to rescue).
+
+### D30 — Lab page layout and chart
+- **Why:** the headline, the number, the chart and "Inject burst" should all be visible at 1440×900 without scrolling.
+- **Spacing:** Lab sections use 48 px vertical padding, less than the 96–128 px in `DESIGN.md`. The status headline goes down to 64 px, so "DEGRADED." fits a 320 px screen.
+- **Time axis:** shows 300 s and grows by 300 s when a run fills it. The axis stays still between ticks, and the burst stays in view.
+- **Reset:** the old run stays on screen until the new run's warmup has arrived, so the layout does not jump.
+- **Rejected:** a sliding time window (everything moves all the time, and the burst scrolls out of view).

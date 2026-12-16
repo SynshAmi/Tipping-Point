@@ -1,3 +1,15 @@
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
 .skip-link {
   position: absolute;
   left: calc(var(--space) * 2);

@@ -6,7 +6,7 @@
   --font-display: "Anton", sans-serif;
   --font-body: "Archivo", sans-serif;
 
-  --text-status: clamp(96px, 12vw, 160px);
+  --text-status: clamp(64px, 19vw, 160px);
   --text-section: clamp(56px, 6vw, 72px);
   --text-number: clamp(48px, 5vw, 64px);
   --text-body: 16px;
@@ -28,6 +28,8 @@
   --rule: rgb(12 27 72 / 20%);
   --failure-text: var(--on-accent);
   --failure-fill: var(--accent);
+  --burst-band: var(--accent);
+  --stuck-band: rgb(242 234 30 / 35%);
 }
 
 :root[data-theme="dark"] {
@@ -39,4 +41,6 @@
   --rule: rgb(207 227 247 / 18%);
   --failure-text: var(--accent);
   --failure-fill: transparent;
+  --burst-band: rgb(242 234 30 / 35%);
+  --stuck-band: rgb(242 234 30 / 12%);
 }

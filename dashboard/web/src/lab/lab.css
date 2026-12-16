@@ -1,0 +1,390 @@
+.lab-hero,
+.lab-panel {
+  padding: calc(var(--space) * 6) calc(var(--space) * 3);
+}
+
+.lab-panel {
+  flex: 1;
+  background: var(--panel);
+}
+
+.lab-grid {
+  display: grid;
+  grid-template-columns: minmax(0, 1fr) 240px;
+  gap: calc(var(--space) * 4) calc(var(--space) * 8);
+  max-width: var(--page-width);
+  margin-inline: auto;
+}
+
+/* Status */
+
+.status {
+  display: grid;
+  justify-items: start;
+  margin: 0;
+  font: 400 var(--text-status) / 1.1 var(--font-display);
+  text-transform: uppercase;
+}
+
+.status span {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 200ms ease-out,
+    visibility 200ms;
+}
+
+.status span[data-shown="true"] {
+  visibility: visible;
+  opacity: 1;
+}
+
+/* Hangs the lemon block so its letters line up with the caption. */
+.status .failure {
+  margin-left: -0.06em;
+  padding: 0 0.06em;
+}
+
+.caption {
+  margin: calc(var(--space) * 2) 0 0;
+}
+
+.context {
+  align-self: center;
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-label);
+  font-stretch: 125%;
+  letter-spacing: 0.16em;
+  text-transform: uppercase;
+  list-style: none;
+}
+
+.context li {
+  padding: var(--space) 0;
+}
+
+.context li + li {
+  border-top: 1px solid var(--rule);
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* Number and chart */
+
+.hero-number {
+  margin: 0 0 calc(var(--space) * 3);
+}
+
+.hero-number strong {
+  display: block;
+  font: 400 var(--text-number) / 1.2 var(--font-display);
+}
+
+.chart {
+  margin: 0;
+}
+
+.chart figcaption {
+  font-weight: 600;
+}
+
+.chart-plot {
+  height: 280px;
+}
+
+.chart-axis-title {
+  margin: 0;
+  padding-left: calc(var(--space) * 4);
+  color: var(--ink-muted);
+  font-size: var(--text-label);
+}
+
+.chart text,
+.chart tspan {
+  fill: var(--ink-muted);
+  font-size: var(--text-label);
+}
+
+.chart-tooltip {
+  padding: var(--space) calc(var(--space) * 1.5);
+  border: 1px solid var(--ink-muted);
+  background: var(--panel);
+  font-size: var(--text-small);
+}
+
+/* Controls */
+
+.controls {
+  display: flex;
+  flex-direction: column;
+  gap: var(--space);
+}
+
+.controls label,
+.reset > label {
+  font-weight: 600;
+}
+
+.controls select,
+.inject,
+.outline-button,
+.reset input {
+  min-height: 48px;
+  padding: 0 calc(var(--space) * 1.5);
+  border: 1px solid var(--ink-muted);
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+}
+
+.controls select,
+.inject,
+.outline-button,
+.text-button,
+.option,
+.slider input {
+  cursor: pointer;
+}
+
+.inject,
+.outline-button {
+  font-weight: 600;
+}
+
+.inject {
+  margin-top: var(--space);
+  border-color: var(--on-accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.inject:hover,
+.outline-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.inject[aria-disabled="true"] {
+  border-color: var(--rule);
+  background: none;
+  color: var(--ink-muted);
+  text-decoration: none;
+  cursor: default;
+}
+
+.text-button {
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  justify-self: start;
+  align-self: flex-start;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.text-button:hover {
+  text-decoration-thickness: 2px;
+}
+
+.small {
+  margin: var(--space) 0 0;
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+}
+
+/* Details */
+
+.details {
+  margin-top: calc(var(--space) * 2);
+  row-gap: var(--space);
+}
+
+.details > .text-button {
+  grid-column: 1 / -1;
+}
+
+.detail-list {
+  margin: 0 0 calc(var(--space) * 5);
+}
+
+.detail-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: calc(var(--space) * 3);
+  padding: var(--space) 0;
+  border-top: 1px solid var(--rule);
+}
+
+.detail-list dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}
+
+.side-heading {
+  margin: 0;
+  padding: calc(var(--space) + 1px) 0 var(--space);
+  font-size: var(--text-body);
+  font-weight: 600;
+}
+
+.event-list {
+  margin: 0;
+  padding: 0;
+  font-size: var(--text-small);
+  list-style: none;
+}
+
+.event-list li {
+  padding: var(--space) 0;
+  border-top: 1px solid var(--rule);
+}
+
+.event-list span {
+  display: block;
+  color: var(--ink-muted);
+}
+
+/* Setup */
+
+.setup {
+  width: 400px;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0 0 0 auto;
+  padding: calc(var(--space) * 2) calc(var(--space) * 3) calc(var(--space) * 3);
+  border: 0;
+  border-left: 1px solid var(--ink-muted);
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.setup::backdrop {
+  background: rgb(12 27 72 / 40%);
+}
+
+.setup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space);
+}
+
+.setup h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.setup fieldset {
+  margin: 0 0 calc(var(--space) * 2);
+  padding: calc(var(--space) * 2) 0 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+
+/* Floated, because a legend otherwise sits on the border. */
+.setup legend {
+  float: left;
+  width: 100%;
+  padding: 0 0 var(--space);
+  font-weight: 600;
+}
+
+.setup legend ~ * {
+  clear: both;
+}
+
+.setup input {
+  accent-color: var(--ink);
+}
+
+.option {
+  display: flex;
+  gap: calc(var(--space) * 1.5);
+  padding: var(--space) 0;
+}
+
+.option input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 3px 0 0;
+}
+
+.option small {
+  display: block;
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+  line-height: 1.5;
+}
+
+.slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+
+.slider input {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+}
+
+.speeds {
+  display: flex;
+  gap: calc(var(--space) * 4);
+}
+
+.reset {
+  padding-top: calc(var(--space) * 2);
+  border-top: 1px solid var(--rule);
+}
+
+.reset-row {
+  display: flex;
+  gap: var(--space);
+  margin-top: var(--space);
+}
+
+.reset input {
+  flex: 1;
+  min-width: 0;
+}
+
+.outline-button {
+  padding: 0 calc(var(--space) * 3);
+}
+
+@media (max-width: 900px) {
+  .lab-grid {
+    grid-template-columns: minmax(0, 1fr);
+  }
+}
+
+@media (max-width: 640px) {
+  .chart-plot {
+    height: 240px;
+  }
+
+  .setup {
+    width: 100%;
+    height: auto;
+    max-height: 85dvh;
+    margin: auto 0 0;
+    border-top: 1px solid var(--ink-muted);
+    border-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status span {
+    transition: none;
+  }
+}
