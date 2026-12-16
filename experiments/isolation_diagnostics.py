@@ -10,6 +10,7 @@ from tippingpoint.metrics import save_result
 POLICIES = ["no_retry", "naive", "sdk_default", "backoff_jitter"]
 
 TOGGLE_SETS: list[tuple[str, dict[str, Any]]] = [
+    ("all_off", dict()),
     ("fcq_tokens_true", dict(failed_costs_quota=True, failed_costs_tokens=True)),
     ("fcq_tokens_false", dict(failed_costs_quota=True, failed_costs_tokens=False)),
     ("ctx_inf_100", dict(context_inflation=True, error_context_tokens=100)),

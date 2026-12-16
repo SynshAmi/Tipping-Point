@@ -88,6 +88,7 @@ Format: decision · why · rejected alternatives.
 
 ### D22 — 1 s token bucket capacity limitation
 - **Why:** Token buckets hold 1 s of capacity, stricter than real per-minute windows; may make metastability easier to reach. Limitation.
+- **Note:** OpenAI's Help Center says per-minute limits may also be enforced over 1-second periods (https://help.openai.com/en/articles/5955598-api-rate-limits), so a 1 s bucket is a documented possibility, not only a modeling shortcut.
 - **Rejected:** modeling 60 s bursty buckets in Stage 1/2 (kept 1 s smoothing for clean continuous rate limiting).
 
 ### D23 — Recovery check starts after rolling window clears; final state checked
@@ -97,3 +98,125 @@ Format: decision · why · rejected alternatives.
 ### D24 — Per-run sweep JSONs are not committed
 - **Why:** Per-run sweep JSONs are not committed (too large). Dashboard replay re-runs the simulation from the cell's config + seed, which is deterministic and gives identical results.
 - **Rejected:** committing hundreds of MB of per-run sweep JSONs into git.
+
+### D25 — Engine can be stepped and changed mid-run (`Simulation`)
+- **Why:** the live dashboard needs chunked stepping, runtime bursts, policy swaps and toggle flips. `run_simulation` is now one `Simulation` advanced to the end, so batch and live use the same code and batch outputs are byte-identical.
+- **Rules:** a switched-in policy starts with empty state and also governs tasks already in flight; quota debt survives turning `failed_costs_quota` off; a burst that overlaps another is rejected, so "burst end" is always one moment.
+- **Rejected:** a separate live engine (would drift from the research); changing `policies.py`.
+
+### D26 — How MVP definitions apply to a live run
+- **Why:** MVP definitions describe a finished run; a live run needs a status every second.
+- **Status (superseded by D28):** `degraded` from burst start until recovered (MVP definition), or when rolling goodput falls below 50% of baseline; `stuck` when still not recovered 300 s after burst end; otherwise `healthy`. A stuck run can become healthy again, e.g. after a policy switch. Batch `metastable` is unchanged.
+- **Baseline:** 60 s before the burst. If those 60 s were not healthy, the previous baseline is kept, so a second burst during an outage is not compared with the outage.
+- **Ratios:** 429 rate, amplification and wasted request share cover the last 10 s. 429 rate and wasted share divide by requests whose outcome was decided in the window, so they stay between 0 and 1. They are not comparable with the whole-run values in `EXPERIMENTS.md`.
+- **Start:** warmup and the first baseline window (120 s) are sent at once, unpaced, so every burst has a valid baseline. Live runs last 1,200 s.
+- **Rejected:** calling a run stuck before 300 s; making the viewer wait 120 s before the first burst.
+
+### D27 — Frontend scaffold
+- **Why:** React Router gives each page its own URL; `concurrently` starts the server and Vite with one command and stops both together. Vite proxies `/api` and `/ws`, so the server needs no CORS setup.
+- **Version:** React Router 7, because version 8 needs a newer Node (22.22) than the one in use (22.20).
+- **Theme:** follows the system setting until the viewer uses the toggle, then that choice is remembered.
+- **Nav text uses `--ink`:** `--ink-muted` on the light `--bg` has a contrast of 3.7:1, below the 4.5:1 that `DESIGN.md` requires.
+- **Rejected:** a UI kit (`DESIGN.md` defines its own look).
+
+### D28 — Live status rule
+- **Superseded by D33**, except `metastable_confirmed`.
+- **Why:** waiting 300 s to say STUCK makes the demo slow and hides what the chart already shows. Replaces the status part of D26.
+- **HEALTHY:** rolling 10 s goodput at or above 90% of baseline.
+- **DEGRADED:** below 90%, during a burst or less than 30 s (simulated) after it ends.
+- **STUCK:** below 50% of baseline for at least 30 s in a row, counted from burst end at the earliest.
+- **Between the rules:** 50–90% more than 30 s after a burst is DEGRADED if the run has not been healthy since that burst.
+- **Noise:** once a run is healthy and no burst is near, it stays HEALTHY until goodput falls below 50%. Without a burst, random arrivals alone put the rolling value below 90% for 7–16% of the time (4 seeds, 480 s each, lowest 74%), so the status would flicker.
+- **`metastable_confirmed`:** separate flag, true when the research definition (not recovered within 300 s of burst end) is met. It stays true until the next burst or reset, and is shown only in Details.
+- **Rejected:** showing STUCK and the research definition as the same thing.
+
+### D29 — Live defaults
+- **What:** `failed_costs_quota` on, `sdk_default` policy, burst preset 0.2 capacity for 10 s. Batch defaults in `Config` are unchanged.
+- **Why:** matches OpenAI's documented behavior that failed requests count toward rate limits. With these settings the run stayed metastable in 11 of 11 seeds tried (42 and 1–10), so the first click shows the failure.
+- **Source:** OpenAI Help Center, "Unsuccessful requests contribute to per-minute limits" (https://help.openai.com/en/articles/5955598-api-rate-limits).
+- **Rejected:** all toggles off (the burst recovers by itself, so there is nothing to rescue).
+
+### D30 — Lab page layout and chart
+- **Why:** the headline, the number, the chart and "Inject burst" should all be visible at 1440×900 without scrolling.
+- **Spacing:** Lab sections use 48 px vertical padding, less than the 96–128 px in `DESIGN.md`. The status headline goes down to 64 px, so "DEGRADED." fits a 320 px screen.
+- **Time axis:** shows 300 s and grows by 300 s when a run fills it. The axis stays still between ticks, and the burst stays in view.
+- **Reset:** the old run stays on screen until the new run's warmup has arrived, so the layout does not jump.
+- **Rejected:** a sliding time window (everything moves all the time, and the burst scrolls out of view).
+
+### D31 — Lab opens at 5× speed
+- **Why:** ready for a demo: the default burst reaches STUCK in about 8 s instead of about 40 s at 1×.
+- **How:** the server sets the speed and sends it in the `start` message, so the page always shows the real value. A reset keeps the chosen speed.
+- **Rejected:** a second default in the web code (the two could drift apart).
+
+### D32 — Lab layout: chart left, verdict right
+- **Partly superseded by D34:** playback, glacier only in the nav, the light status panel, the context sentence and the policy notes.
+- **Layout superseded by D35.**
+- **Why:** review feedback. The full-width glacier band pushed the chart down, and the lemon block behind STUCK gave each status a different shape. Replaces the spacing part of D30; its time axis and reset rules stay.
+- **Layout:** two columns above 900 px. Context, inputs line, playback bar, chart and Details on the left; status, number, policy and Inject burst on the right. Glacier is used for the nav only.
+- **Status:** word, goodput bar and "NN% of normal" in every state. On the light panel the word stays navy, because lemon text there is unreadable. The bar has a thin outline for the same reason.
+- **Playback:** stepping back moves a cursor over the ticks the browser already has, so the past is exactly what was shown. The server got two messages: `set_paused` and `step {seconds}`. A step advances a paused run by exactly 1 or 5 simulated seconds.
+- **Playback details:** stepping back does not pause the run; Play or "Back to live" returns to the newest second. The cursor stops at 02:00, the first second with a baseline. A restarted run always plays. Speed moved from Setup to the playback bar, so there is one control for it.
+- **Policy and toggle notes:** checked against `policies.py` and `provider.py`. The retry budget allows a retry up to and including 10%, so its note says "within 10%".
+- **Rejected:** simulating again from an earlier time (slow, and a policy change during the run would have to be replayed too).
+
+### D33 — One goodput ratio for the live status
+- **Extended by D35:** the tasks/s number next to the status now uses the 30 s window too. The chart stays at 10 s.
+- **Why:** the bar showed 10 s goodput while the status looked back 30 s, so the word and the number next to it could disagree.
+- **Rule:** the bar, "NN% of normal" and the status all use `goodput_ratio`: goodput over the last 30 s / baseline. The hero number and the chart stay at 10 s, the window of the research metrics.
+- **READY** at 00:00, **HEALTHY** until the first burst. Without a burst the ratio never fell below 84% (7 policies, 8 toggle combinations, 1200 s each), so this never hides a failure.
+- **After a burst:** HEALTHY at or above 90%. STUCK below 50%, at least 30 s after burst end, so the window holds no burst seconds. DEGRADED otherwise.
+- **Noise:** away from a burst, a healthy run stays HEALTHY down to 50%. Arrival noise alone puts the ratio below 90% for about 4% of the time. The page can therefore show HEALTHY next to 88%.
+- **Unchanged:** `metastable_confirmed` and the recovery metrics still follow the research definition (10 s window).
+- **Effect on D31:** the default burst still reaches STUCK 30 s after it ends, about 8 s at 5×.
+
+### D34 — Playback state machine and verdict column
+- **Partly superseded by D35:** the verdict column, the two-row playback bar and no lemon on buttons. The state machine is unchanged. **D36** replaces how steps run, the messages, and what is shown when.
+- **Why:** review feedback. A reset played by itself, the clock started at 02:00, and the status was easy to miss. Replaces the playback and status parts of D32 and the reset rule of D30.
+- **States:** the server owns ready, running, paused and finished, and creates no ticks outside running except for an explicit step. Viewing the past is only a cursor in the browser, because the server never needs to know about it.
+- **Messages:** `play`, `pause` and `step {1, 5, 30}` replace `set_paused`. The server reports each change as `state`. `reset` always ends in ready.
+- **Warmup:** runs inside the reset before the first message. `t = 0` on the wire is the end of the warmup, and the 20 minutes count from there.
+- **Burst while waiting:** allowed. It starts with the first simulated second after Start, Resume or a step, and the caption says so.
+- **Space:** a mouse click does not keep focus on a button, so Space stays start/pause after clicking. A button reached with Tab is pressed by Space as usual.
+- **Verdict column:** the background is the state in both themes, so the status reads from across a room. Lemon left the buttons to keep one meaning.
+- **Playback bar in two rows:** in one row, "Back to live" wrapped the bar and moved the chart under the pointer that had just clicked it.
+- **Rejected:** simulating the past again (see D32); a playback state in the browser only (it could disagree with the server).
+
+### D35 — Hero band with the chart inside
+- **Why:** 6.3c split layout reverted: it weakened the poster composition; chart moved into the hero instead. The status and the line that proves it now read as one picture.
+- **Layout:** full-width hero band (status word, context labels, goodput bar and line, goodput chart), then one control row and Details on the panel. Playback behavior and code are unchanged.
+- **One window per line:** "15.9 tasks/s · 98% of normal" uses the 30 s goodput for both numbers. With 10 s for the first, the two could disagree next to each other. The chart stays at 10 s, as its title says.
+- **Status colors** (light superseded by D36): light keeps the word navy, because lemon on glacier is 2.0:1. Dark turns the word lemon (13.1:1).
+- **Contrast on glacier** (bar and hatching superseded by D36): lemon shapes get a navy edge (6.5:1). The baseline is ink at 65%, because 50% is 2.5:1; dark keeps 50% (4.1:1).
+- **Lemon button:** `Inject burst` is filled lemon again, the only one. It causes the failure that lemon stands for.
+- **Back to live** sits under the clock, so showing it does not move the chart or the row.
+- **Status word size** is also limited by the window height, so the control row is visible at 1366 × 768.
+- **Rejected:** the split layout with a verdict column (6.3b, 6.3c).
+
+### D36 — Auto and manual playback, with the server as the only source of truth
+- **Why:** pausing and resuming did not always work, and a chart could run ahead of the clock. All three reports had the same root: the browser and the server could show different things.
+- **Cause 1, steps blocked everything:** a step of 30 s was one command that the server finished before it read the next one. With immediate retries a storm costs about 0.15 s per simulated second, so the clock kept moving for 4 to 5 s under a "Resume" button, and clicks waited in the queue. Now a step is a number of seconds left, and the server reads commands between any two seconds.
+- **Cause 2, two times on one page:** while viewing the past, the clock showed the cursor but bands and lines were drawn to the live edge. Now everything ends at the clock.
+- **Modes:** ready, running (auto), paused (manual), finished. Speed belongs to auto, step controls and viewing the past belong to manual. They share one slot.
+- **Messages:** every message carries `mode` and `t`. Every command is answered with `state` (all settings) or `error`, also when there was nothing to do. `sync` only asks for the state.
+- **Browser:** shows no setting before the server confirms it, and ignores a second from before a pause. Without an answer in 1 s it syncs; after 5 more it reports a lost connection.
+- **Still local:** the viewing cursor and the selected step size. The server has no use for them.
+- **End-to-end tests:** Playwright against the production preview, because these bugs only show with both sides running. New dev dependency `@playwright/test`.
+- **Rejected:** cancelling a second that is being simulated (the engine has no safe point inside one, and the longest takes about 0.3 s); a faint line for the data after the cursor (it would again show more than the clock).
+- **STUCK is lemon in both themes** (replaces the navy word of D35): the same color means the same thing everywhere. On glacier it is 2.0:1, below the 3:1 for large text. Accepted, because the line below gives the numbers in navy and the chart labels the stuck period.
+- **Quieter hatching:** the stuck period covers most of the chart after a failure, so heavy stripes competed with the line. A strip along the top now marks its length, and a thin hatch its area.
+
+### D37 — Live/batch parity, and a scheduled policy switch
+- **Why:** the Lab is only evidence if it gives the same numbers as the research runs.
+- **Tests:** `tests/test_live_parity.py` compares whole per-second series, not summaries: a burst and a policy swap during a live run against the batch engine, step sizes of 1, 5 and 30 s, pausing, and one E4b row against `results/E4b.csv`. Toggle flips have no batch option, so they are compared with the engine run in three long stretches.
+- **Result:** every series is identical. Nothing in the live path had to change.
+- **`policy_switch_at`:** `(time, new policy)`, off by default, and a process inside the engine. The live path calls `set_policy` between two steps instead, so the comparison covers two separate code paths. E4b now uses it, and `results/E4b.csv` and `E4c.csv` come out byte for byte the same.
+- **The past in Finished:** viewing it was limited to Manual, but reading back is most useful at the end of a run. The step controls now show in Finished too, without simulating past 20:00.
+
+### D38 — Findings page, and replays through the URL
+- **Numbers:** `/api/findings` reads the CSV and JSON files in `results/` and counts stuck runs per cell. Each cell carries the config of one of its runs, so the page knows no experiment settings. Which runs belong together comes from the experiment scripts.
+- **Replay in the URL:** `/?replay=<config>` opens the Lab, and the same text goes to `/ws/live`. Reload, the back button and a shared link work without storage. The server validates it and falls back to the default run with a message.
+- **Waits in Ready:** the burst and the policy switch are loaded, but nothing runs before Start. Reset restores the whole replay, including settings changed since, because a replay with other settings is no longer that run.
+- **Same verdict:** tests run the featured replays of 01 to 03 to the end of a batch run and compare the verdict with the engine. A mixed cell replays a run that did what most of its runs did.
+- **Softer than the drafts:** "retries alone", "can be enough" and "the range", because no_retry never got stuck, 2 s is enough only for deep cuts at 80% load, and the models bracket the boundary without hitting it.
+- **04 compares within a column:** E4 runs with all three effects and E4b with one, so the page says not to compare across.
+- **Rejected:** recovery time vs tasks shed for 04 (says nothing about rescue); running the batch engine on click (the Lab already gives the same numbers, see D37).

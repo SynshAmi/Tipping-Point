@@ -1,0 +1,582 @@
+.hero,
+.control-row,
+.details {
+  padding-inline: var(--side);
+}
+
+/* Hero: the verdict and its evidence, on one band. */
+
+.hero {
+  --chart-bg: var(--bg);
+  --chart-text: var(--ink);
+  --chart-reference: rgb(12 27 72 / 65%);
+  /* Lemon is too close to glacier to stand on its own. */
+  --chart-edge: var(--ink);
+  --chart-hatch: 35%;
+  padding-block: calc(var(--space) * 3) calc(var(--space) * 2);
+  background: var(--bg);
+}
+
+:root[data-theme="dark"] .hero {
+  --chart-reference: rgb(207 227 247 / 50%);
+  --chart-edge: transparent;
+  --chart-hatch: 25%;
+}
+
+.hero-head {
+  display: flex;
+  justify-content: space-between;
+  gap: calc(var(--space) * 2) calc(var(--space) * 4);
+  margin-bottom: calc(var(--space) * 3);
+}
+
+.status {
+  display: grid;
+  margin: 0;
+  font: 400 var(--text-status) / 1.1 var(--font-display);
+  text-transform: uppercase;
+}
+
+.status span {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 200ms ease-out,
+    visibility 200ms;
+}
+
+.status span[data-shown="true"] {
+  visibility: visible;
+  opacity: 1;
+}
+
+.status [data-word="stuck"] {
+  color: var(--accent);
+}
+
+.goodput-bar {
+  width: 240px;
+  height: 8px;
+  margin-top: var(--space);
+  background: color-mix(in srgb, var(--ink) 15%, transparent);
+}
+
+.goodput-bar div {
+  height: 100%;
+  background: var(--ink);
+  transform-origin: left;
+  transition:
+    transform 200ms ease-out,
+    background-color 200ms ease-out;
+}
+
+.hero[data-status="stuck"] .goodput-bar div {
+  background: var(--accent);
+}
+
+.readout {
+  margin: var(--space) 0 0;
+}
+
+.context {
+  margin: calc(var(--space) * 2) 0 0;
+  padding: 0;
+  font-size: var(--text-context);
+  font-weight: 500;
+  font-stretch: 125%;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  list-style: none;
+}
+
+.context li {
+  padding: var(--space) 0;
+}
+
+.context li + li {
+  border-top: 1px solid var(--rule);
+}
+
+/* Control row */
+
+.control-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space) calc(var(--space) * 2);
+  padding-block: calc(var(--space) * 2) var(--space);
+}
+
+.control-row > [role="alert"] {
+  flex-basis: 100%;
+  margin: 0;
+}
+
+/* Playback */
+
+.playback,
+.transport,
+.playback-buttons,
+.mode-group,
+.choice {
+  display: flex;
+  align-items: center;
+}
+
+.playback {
+  flex-wrap: wrap;
+  gap: 0 calc(var(--space) * 3);
+}
+
+.mode-slot {
+  display: grid;
+}
+
+.mode-group {
+  grid-area: 1 / 1;
+}
+
+.mode-group[data-shown="false"] {
+  visibility: hidden;
+}
+
+.mode-group .choice:not(:first-child) {
+  margin-left: var(--space);
+}
+
+/* Wide enough for every label. */
+.main-button {
+  display: inline-flex;
+  align-items: center;
+  justify-content: center;
+  gap: var(--space);
+  width: 136px;
+  height: 48px;
+  margin-right: var(--space);
+  padding: 0;
+  border: 0;
+  background: var(--strong);
+  color: var(--on-strong);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.main-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 42px;
+  height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.icon-button:hover {
+  background: var(--rule);
+}
+
+.main-button[aria-disabled="true"],
+.icon-button[aria-disabled="true"] {
+  opacity: 0.4;
+  text-decoration: none;
+  cursor: default;
+}
+
+.icon-button[aria-disabled="true"] {
+  background: none;
+}
+
+/* "Back to live" goes under the clock, so it never widens the row. */
+.transport {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: 24px 24px;
+  column-gap: calc(var(--space) * 2);
+  height: 48px;
+}
+
+.playback-buttons {
+  grid-row: 1 / -1;
+}
+
+.elapsed {
+  grid-row: 1 / -1;
+  align-self: center;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.elapsed:not(:last-child) {
+  grid-row: 1;
+}
+
+.playback .text-button {
+  min-height: 24px;
+  line-height: 24px;
+}
+
+.choice {
+  font-size: var(--text-small);
+}
+
+.choice > span {
+  padding-right: calc(var(--space) / 2);
+  color: var(--ink-muted);
+}
+
+/* The button is taller than the pill it draws, so it is easy to tap. */
+.choice button {
+  height: 44px;
+  padding: 0 1px;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.choice button span {
+  display: grid;
+  place-items: center;
+  min-width: 42px;
+  height: 28px;
+  padding: 0 var(--space);
+  border-radius: 14px;
+}
+
+.choice button:hover span {
+  background: var(--rule);
+}
+
+.choice button[aria-pressed="true"] span {
+  background: var(--strong);
+  color: var(--on-strong);
+  font-weight: 600;
+}
+
+/* Charts */
+
+.chart {
+  margin: 0;
+}
+
+.chart figcaption {
+  font-weight: 600;
+}
+
+.chart-plot {
+  height: 280px;
+}
+
+/* Recharts draws the bands and lines on top of the click target; let clicks through. */
+.chart-plot svg * {
+  pointer-events: none;
+}
+
+.chart-plot svg .click-target {
+  fill: transparent;
+  pointer-events: auto;
+}
+
+.click-target[data-active="true"] {
+  cursor: pointer;
+}
+
+.hero .chart-plot {
+  height: clamp(240px, 40vh, 480px);
+}
+
+.chart-axis-title {
+  margin: 0;
+  padding-left: 40px;
+  color: var(--chart-text);
+  font-size: var(--text-label);
+}
+
+.chart text,
+.chart tspan {
+  fill: var(--chart-text);
+  font-size: var(--text-label);
+}
+
+.hatch-line {
+  stroke: var(--accent);
+  stroke-opacity: var(--chart-hatch);
+}
+
+.chart .marker-label {
+  fill: var(--ink);
+}
+
+/* Controls */
+
+.controls {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space) calc(var(--space) * 2);
+}
+
+.reset > label {
+  font-weight: 600;
+}
+
+.controls select,
+.inject,
+.outline-button,
+.reset input {
+  min-height: 48px;
+  padding: 0 calc(var(--space) * 1.5);
+  border: 1px solid var(--ink-muted);
+  border-radius: 0;
+  background: var(--panel);
+  color: var(--ink);
+  font: inherit;
+}
+
+.controls select,
+.inject,
+.outline-button,
+.text-button,
+.option,
+.slider input {
+  cursor: pointer;
+}
+
+.inject,
+.outline-button {
+  font-weight: 600;
+}
+
+.inject {
+  border-color: var(--on-accent);
+  background: var(--accent);
+  color: var(--on-accent);
+}
+
+.inject:hover,
+.outline-button:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.inject[aria-disabled="true"] {
+  border-color: var(--rule);
+  background: none;
+  color: var(--ink-muted);
+  text-decoration: none;
+  cursor: default;
+}
+
+.text-button {
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  justify-self: start;
+  align-self: flex-start;
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.text-button:hover {
+  text-decoration-thickness: 2px;
+}
+
+/* Details */
+
+.details {
+  --chart-bg: var(--panel);
+  --chart-text: var(--ink-muted);
+  --chart-reference: var(--ink-muted);
+  padding-bottom: calc(var(--space) * 6);
+}
+
+.details .detail-list {
+  margin-bottom: calc(var(--space) * 5);
+}
+
+/* Setup */
+
+.setup {
+  width: 400px;
+  max-width: none;
+  height: 100dvh;
+  max-height: none;
+  margin: 0 0 0 auto;
+  padding: calc(var(--space) * 2) calc(var(--space) * 3) calc(var(--space) * 3);
+  border: 0;
+  border-left: 1px solid var(--ink-muted);
+  background: var(--panel);
+  color: var(--ink);
+}
+
+.setup::backdrop {
+  background: rgb(12 27 72 / 40%);
+}
+
+.setup-header {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space);
+}
+
+.setup h2 {
+  margin: 0;
+  font-size: 20px;
+}
+
+.setup fieldset {
+  margin: 0 0 calc(var(--space) * 2);
+  padding: calc(var(--space) * 2) 0 0;
+  border: 0;
+  border-top: 1px solid var(--rule);
+}
+
+/* Floated, because a legend otherwise sits on the border. */
+.setup legend {
+  float: left;
+  width: 100%;
+  padding: 0 0 var(--space);
+  font-weight: 600;
+}
+
+.setup legend ~ * {
+  clear: both;
+}
+
+.setup input {
+  accent-color: var(--ink);
+}
+
+.option {
+  display: flex;
+  gap: calc(var(--space) * 1.5);
+  padding: var(--space) 0;
+}
+
+.option input {
+  flex: none;
+  width: 20px;
+  height: 20px;
+  margin: 3px 0 0;
+}
+
+.option small {
+  display: block;
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+  line-height: 1.5;
+}
+
+.slider {
+  display: grid;
+  grid-template-columns: 1fr auto;
+}
+
+.slider input {
+  grid-column: 1 / -1;
+  width: 100%;
+  height: 32px;
+  margin: 0;
+}
+
+.reset {
+  padding-top: calc(var(--space) * 2);
+  border-top: 1px solid var(--rule);
+}
+
+.reset-row {
+  display: flex;
+  gap: var(--space);
+  margin-top: var(--space);
+}
+
+.reset input {
+  flex: 1;
+  min-width: 0;
+}
+
+.outline-button {
+  padding: 0 calc(var(--space) * 3);
+}
+
+@media (max-width: 1000px) {
+  .hero-head {
+    flex-direction: column;
+  }
+
+  .context {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--space) / 2) calc(var(--space) * 3);
+    margin-top: 0;
+  }
+
+  .context li {
+    padding: 0;
+  }
+
+  .context li + li {
+    border-top: 0;
+  }
+}
+
+@media (max-width: 640px) {
+  /* Room for the burst note, so it does not move the chart. */
+  .readout {
+    min-height: 2lh;
+  }
+
+  .chart-plot,
+  .hero .chart-plot {
+    height: 240px;
+  }
+
+  .transport {
+    grid-template-rows: 48px 48px;
+    justify-content: start;
+    height: auto;
+  }
+
+  .playback-buttons {
+    grid-row: 1;
+    grid-column: 1 / -1;
+  }
+
+  .elapsed,
+  .elapsed:not(:last-child) {
+    grid-row: 2;
+  }
+
+  .playback .text-button {
+    min-height: 48px;
+  }
+
+  .controls select {
+    flex-basis: 100%;
+  }
+
+  .setup {
+    width: 100%;
+    height: auto;
+    max-height: 85dvh;
+    margin: auto 0 0;
+    border-top: 1px solid var(--ink-muted);
+    border-left: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .status span,
+  .goodput-bar div {
+    transition: none;
+  }
+}

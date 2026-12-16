@@ -37,29 +37,41 @@ class Provider:
         self.tok_tokens: float = self._tok_capacity
         self._last_refill_s: float = 0.0
 
+        # (start_s, end_s, capacity fraction); windows never overlap.
+        self._bursts: list[tuple[float, float, float]] = []
+        if config.burst_enabled:
+            self.start_burst(
+                config.burst_start_s,
+                config.burst_capacity_fraction,
+                config.burst_duration_s,
+            )
+
         self._outcomes: deque[tuple[float, bool]] = deque()
         self.cooldown_until_s: float = 0.0
         self.cooldown_triggers: int = 0
         self.cooldown_time_s: float = 0.0
 
-    def _burst_active_duration(self, t0: float, t1: float) -> float:
-        """Return how many seconds of [t0, t1] overlap with the burst window."""
-        if not self.config.burst_enabled or t1 <= t0:
-            return 0.0
-        b_start = self.config.burst_start_s
-        b_end = b_start + self.config.burst_duration_s
-        overlap_start = max(t0, b_start)
-        overlap_end = min(t1, b_end)
-        return max(0.0, overlap_end - overlap_start)
+    def start_burst(
+        self, start_s: float, fraction: float, duration_s: float
+    ) -> None:
+        """Reduce capacity to fraction of normal for duration_s from start_s."""
+        end_s = start_s + duration_s
+        if any(start_s < e and s < end_s for s, e, _ in self._bursts):
+            raise ValueError("Burst overlaps another burst")
+        self._bursts.append((start_s, end_s, fraction))
 
     def _refill(self, now: float) -> None:
         """Refill both token buckets from last_refill_s up to now."""
         if now <= self._last_refill_s:
             return
         dt = now - self._last_refill_s
-        burst_dt = self._burst_active_duration(self._last_refill_s, now)
-        normal_dt = dt - burst_dt
-        effective_dt = normal_dt + burst_dt * self.config.burst_capacity_fraction
+        burst_dt = 0.0
+        reduced_dt = 0.0
+        for start_s, end_s, fraction in self._bursts:
+            overlap = max(0.0, min(now, end_s) - max(self._last_refill_s, start_s))
+            burst_dt += overlap
+            reduced_dt += overlap * fraction
+        effective_dt = (dt - burst_dt) + reduced_dt
 
         self.req_tokens = min(
             self._req_capacity, self.req_tokens + self._req_rate * effective_dt

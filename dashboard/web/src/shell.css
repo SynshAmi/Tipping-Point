@@ -1,0 +1,113 @@
+#root {
+  display: flex;
+  flex-direction: column;
+  min-height: 100dvh;
+}
+
+main {
+  display: flex;
+  flex: 1;
+  flex-direction: column;
+}
+
+.skip-link {
+  position: absolute;
+  left: calc(var(--space) * 2);
+  top: calc(var(--space) * -8);
+  padding: var(--space) calc(var(--space) * 2);
+  background: var(--panel);
+}
+
+.skip-link:focus {
+  top: var(--space);
+}
+
+.nav {
+  /* Makes the shortest link wide enough to tap. */
+  --nav-link-padding: 10px;
+  border-bottom: 1px solid var(--rule);
+  background: var(--bg);
+}
+
+.nav-inner {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 calc(var(--space) * 4);
+  max-width: calc(var(--page-width) + var(--space) * 6);
+  margin: 0 auto;
+  padding: var(--space) calc(var(--space) * 3);
+}
+
+.nav-links {
+  display: flex;
+  gap: calc(var(--space) * 1.5);
+  margin: 0 calc(var(--nav-link-padding) * -1);
+  padding: 0;
+  list-style: none;
+}
+
+.nav a {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  text-decoration: none;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 8px;
+}
+
+.nav a:hover,
+.nav a[aria-current="page"] {
+  text-decoration-line: underline;
+}
+
+.nav-links a {
+  padding: 0 var(--nav-link-padding);
+}
+
+.nav .nav-brand {
+  gap: 10px;
+  font: 400 22px / 1 var(--font-display);
+  letter-spacing: 0.02em;
+  text-decoration-line: none;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.logo {
+  width: 28px;
+  height: 28px;
+}
+
+/* The button is taller than the switch it draws, so it is easy to tap. */
+.theme-toggle {
+  display: flex;
+  align-items: center;
+  height: 48px;
+  margin-left: auto;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.theme-toggle span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 28px;
+  border: 1px solid var(--ink);
+}
+
+.theme-toggle span[data-active="true"] {
+  background: var(--ink);
+  color: var(--bg);
+}
+
+@media (max-width: 640px) {
+  .nav-links {
+    order: 1;
+    flex-basis: 100%;
+    gap: var(--space);
+  }
+}
