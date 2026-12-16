@@ -46,7 +46,7 @@ interface Props {
   /** One sentence for screen readers. */
   summary: string;
   points: Point[];
-  /** Draws a cursor while the past is on screen. */
+  /** The time on screen while that is in the past, marked by a cursor. */
   viewedTime: number | null;
   bursts?: Period[];
   stuck?: Period[];
@@ -57,14 +57,20 @@ interface Props {
   /** Fills the part of the line that is above the reference. */
   shadeAbove?: boolean;
   format: (value: number) => string;
-  onSeek: (time: number) => void;
+  onSeek?: (time: number) => void;
 }
 
-/** One solid line against a dashed reference. A click moves the view to that time. */
+/**
+ * One solid line against a dashed reference, up to the time on screen. The axes cover the
+ * whole run, so they stay put while the past is viewed. A click moves to that time.
+ */
 export function TimeChart(props: Props) {
   const { title, points, bursts = [], stuck = [], normal, referenceName, format } = props;
   const id = useId();
   const last = points[points.length - 1];
+  const now = points[props.viewedTime ?? last.time];
+  const value = (point: Point) => (point.time <= now.time ? point.value : null);
+  const level = (point: Point) => (point.time <= now.time ? point.reference : null);
 
   const endTime = Math.max(1, Math.ceil(last.time / SPAN_S)) * SPAN_S;
   const top = Math.max(HEADROOM * normal, ...points.map((point) => point.value));
@@ -98,6 +104,7 @@ export function TimeChart(props: Props) {
             {stuck.map(([start, end], i) => (
               <ReferenceArea
                 key={`stuck-${start}`}
+                className="stuck-band"
                 x1={start}
                 x2={end}
                 fill={`url(#${id}-hatch)`}
@@ -108,6 +115,7 @@ export function TimeChart(props: Props) {
             {bursts.map(([start, end]) => (
               <ReferenceArea
                 key={`burst-${start}`}
+                className="burst-band"
                 x1={start}
                 x2={end}
                 fill="var(--accent)"
@@ -136,38 +144,38 @@ export function TimeChart(props: Props) {
             {/* Everything below the line, then the panel color again up to the reference. */}
             {props.shadeAbove && (
               <>
-                <Area {...still} {...fill} dataKey="value" fill="var(--accent)" />
+                <Area {...still} {...fill} dataKey={value} fill="var(--accent)" />
                 <Area
                   {...still}
                   {...fill}
-                  dataKey="reference"
+                  dataKey={level}
                   type="stepBefore"
                   fill="var(--panel)"
                 />
               </>
             )}
-            <Line {...still} {...reference} dataKey="reference" type="stepBefore" />
+            <Line {...still} {...reference} dataKey={level} type="stepBefore" />
             {/* Carries the reference on to its label at the right edge. */}
             <ReferenceLine
               {...reference}
               segment={[
-                { x: last.time, y: last.reference },
-                { x: endTime, y: last.reference },
+                { x: now.time, y: now.reference },
+                { x: endTime, y: now.reference },
               ]}
             />
             <ReferenceLine
-              y={last.reference}
+              y={now.reference}
               stroke="none"
               label={{ value: referenceName, position: "right" }}
             />
             {/* An edge in the background color keeps the line readable on the lemon bands. */}
             {started && !props.shadeAbove && (
-              <Line {...still} dataKey="value" stroke="var(--chart-bg)" strokeWidth={6} />
+              <Line {...still} dataKey={value} stroke="var(--chart-bg)" strokeWidth={6} />
             )}
             {started && (
               <Line
                 {...still}
-                dataKey="value"
+                dataKey={value}
                 stroke="var(--strong)"
                 strokeWidth={props.shadeAbove ? 1.5 : 2.5}
                 activeDot={{ r: 4, fill: "var(--strong)", stroke: "var(--chart-bg)" }}
@@ -183,7 +191,7 @@ export function TimeChart(props: Props) {
               cursor={{ stroke: "var(--chart-text)" }}
               content={({ active, payload }) => {
                 const point = payload?.[0]?.payload as Point | undefined;
-                if (!active || !point) return null;
+                if (!active || !point || point.time > now.time) return null;
                 return (
                   <div className="chart-tooltip">
                     {clock(point.time)} <strong>{format(point.value)}</strong>
@@ -205,7 +213,7 @@ export function TimeChart(props: Props) {
 }
 
 /** Recharts' own click knows the time only after a hover, which a tap does not have. */
-function ClickTarget({ onSeek }: { onSeek: (time: number) => void }) {
+function ClickTarget({ onSeek }: { onSeek?: (time: number) => void }) {
   const plot = usePlotArea();
   const timeAt = useXAxisInverseDataSnapScale();
   if (!plot || !timeAt) return null;
@@ -213,10 +221,11 @@ function ClickTarget({ onSeek }: { onSeek: (time: number) => void }) {
   return (
     <rect
       {...plot}
-      fill="transparent"
+      className="click-target"
+      data-active={onSeek !== undefined}
       onClick={(event) => {
         const { left } = event.currentTarget.getBoundingClientRect();
-        onSeek(Number(timeAt(plot.x + event.clientX - left)));
+        onSeek?.(Number(timeAt(plot.x + event.clientX - left)));
       }}
     />
   );
@@ -238,7 +247,7 @@ function Markers({ markers }: { markers: Marker[] }) {
     if (fits) free = labelX + width;
     return (
       <g key={i}>
-        <path d={`M${x} ${plot.y - 6}v6`} stroke="var(--ink)" strokeWidth={1.5} />
+        <path className="marker" d={`M${x} ${plot.y - 6}v6`} stroke="var(--ink)" strokeWidth={1.5} />
         {fits && (
           <text className="marker-label" x={labelX} y={plot.y - 12}>
             {label}

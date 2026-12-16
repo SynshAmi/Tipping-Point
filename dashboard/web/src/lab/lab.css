@@ -122,16 +122,31 @@
 .playback,
 .transport,
 .playback-buttons,
-.choices,
+.mode-group,
 .choice {
   display: flex;
   align-items: center;
 }
 
-.playback,
-.choices {
+.playback {
   flex-wrap: wrap;
   gap: 0 calc(var(--space) * 3);
+}
+
+.mode-slot {
+  display: grid;
+}
+
+.mode-group {
+  grid-area: 1 / 1;
+}
+
+.mode-group[data-shown="false"] {
+  visibility: hidden;
+}
+
+.mode-group .choice:not(:first-child) {
+  margin-left: var(--space);
 }
 
 /* Wide enough for every label. */
@@ -260,6 +275,19 @@
 
 .chart-plot {
   height: 280px;
+}
+
+/* Recharts draws the bands and lines on top of the click target; let clicks through. */
+.chart-plot svg * {
+  pointer-events: none;
+}
+
+.chart-plot svg .click-target {
+  fill: transparent;
+  pointer-events: auto;
+}
+
+.click-target[data-active="true"] {
   cursor: pointer;
 }
 

@@ -3,6 +3,7 @@
 import csv
 import json
 import time
+from collections.abc import Callable
 from typing import Any
 
 import pytest
@@ -19,6 +20,7 @@ WARMUP_S = 120
 
 TICK_FIELDS = {
     "type",
+    "mode",
     "t",
     "goodput",
     "baseline",
@@ -178,18 +180,28 @@ def _replies(ws: Any) -> list[dict[str, Any]]:
     return messages
 
 
+def _read_until(
+    ws: Any, done: Callable[[dict[str, Any]], bool]
+) -> list[dict[str, Any]]:
+    messages = [ws.receive_json()]
+    while not done(messages[-1]):
+        messages.append(ws.receive_json())
+    return messages
+
+
 def _times(messages: list[dict[str, Any]]) -> list[int]:
     return [m["t"] for m in messages if m["type"] == "tick"]
 
 
-def _states(messages: list[dict[str, Any]]) -> list[str]:
-    return [m["state"] for m in messages if "state" in m]
+def _modes(messages: list[dict[str, Any]]) -> list[str]:
+    """Modes as reported by the answers to commands."""
+    return [m["mode"] for m in messages if m["type"] in ("start", "state")]
 
 
 def test_websocket_inject_burst_reaches_stuck(client: TestClient) -> None:
     with client.websocket_connect("/ws/live") as ws:
         start = ws.receive_json()
-        assert (start["type"], start["state"], start["speed"]) == ("start", "ready", 5)
+        assert (start["type"], start["mode"], start["speed"]) == ("start", "ready", 5)
         assert start["tick"]["t"] == 0
 
         # A burst set up before the start applies at 00:00.
@@ -203,7 +215,7 @@ def test_websocket_inject_burst_reaches_stuck(client: TestClient) -> None:
         assert _times(_replies(ws)) == []
         ws.send_json({"type": "set_speed", "speed": 20})
         ws.send_json({"type": "play"})
-        assert ws.receive_json() == {"type": "state", "state": "running"}
+        assert [ws.receive_json()["mode"] for _ in range(2)] == ["ready", "running"]
 
         statuses = []
         while "stuck" not in statuses:
@@ -244,10 +256,10 @@ def test_websocket_sends_no_ticks_while_paused(
         assert _replies(ws) == []  # ready: nothing runs before play
 
         ws.send_json({"type": "play"})
-        assert ws.receive_json()["state"] == "running"
+        assert ws.receive_json()["mode"] == "running"
         assert ws.receive_json()["t"] == 1
         ws.send_json({"type": "pause"})
-        assert _states(_replies(ws)) == ["paused"]
+        assert _modes(_replies(ws)) == ["paused"]
         time.sleep(1)
         assert _replies(ws) == []
 
@@ -267,7 +279,7 @@ def test_websocket_reset_goes_to_ready_and_never_plays(
             ws.send_json({"type": "pause"})
         ws.send_json({"type": "reset", "seed": 7})
         start = _replies(ws)[-1]
-        assert (start["type"], start["state"]) == ("start", "ready")
+        assert (start["type"], start["mode"]) == ("start", "ready")
         assert (start["tick"]["t"], start["tick"]["status"]) == (0, "ready")
         assert (start["seed"], start["policy"]) == (7, "retry_budget")
         assert start["speed"] == 20
@@ -282,10 +294,12 @@ def test_websocket_step_advances_exactly_n_seconds(client: TestClient) -> None:
         now = 0
         for seconds in (1, 5, 30):
             ws.send_json({"type": "step", "seconds": seconds})
-            messages = _replies(ws)
-            assert _times(messages) == list(range(now + 1, now + seconds + 1))
-            assert _states(messages) == ["paused"]
-            now += seconds
+            end = now + seconds
+            messages = _read_until(ws, lambda m: m["t"] == end)
+            assert _times(messages) == list(range(now + 1, end + 1))
+            assert _modes(messages) == ["paused"]
+            assert _replies(ws) == []
+            now = end
 
 
 def test_websocket_step_while_running_pauses_first(client: TestClient) -> None:
@@ -293,10 +307,9 @@ def test_websocket_step_while_running_pauses_first(client: TestClient) -> None:
         ws.receive_json()
         ws.send_json({"type": "play"})
         ws.send_json({"type": "step", "seconds": 5})
-        messages = _replies(ws)
-        assert _states(messages) == ["running", "paused"]
-        paused_at = messages.index({"type": "state", "state": "paused"})
-        assert len(_times(messages[paused_at:])) == 5
+        paused = _read_until(ws, lambda m: m["mode"] == "paused")[-1]
+        end = paused["t"] + 5
+        assert len(_times(_read_until(ws, lambda m: m["t"] == end))) == 5
         time.sleep(0.1)
         assert _replies(ws) == []
 
@@ -309,16 +322,73 @@ def test_websocket_run_finishes_and_only_reset_leaves_that_state(
         ws.receive_json()
         for _ in range(11):
             ws.send_json({"type": "step", "seconds": 30})
-        messages = _replies(ws)
+        messages = _read_until(ws, lambda m: m["mode"] == "finished")
         assert _times(messages) == list(range(1, 314))
-        assert _states(messages)[-1] == "finished"
 
         ws.send_json({"type": "play"})
         ws.send_json({"type": "pause"})
         ws.send_json({"type": "step", "seconds": 1})
-        assert _replies(ws) == []
+        messages = _replies(ws)
+        assert (_times(messages), _modes(messages)) == ([], ["finished"] * 3)
         ws.send_json({"type": "reset", "seed": 1})
-        assert _states(_replies(ws)) == ["ready"]
+        assert _modes(_replies(ws)) == ["ready"]
+
+
+@pytest.mark.parametrize("command", ["pause", "play", "reset"])
+def test_websocket_command_interrupts_a_long_step(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch, command: str
+) -> None:
+    """D36: a storm makes each second slow, and a step used to block every command."""
+    step = LiveRun.step
+
+    def slow_step(run: LiveRun) -> dict[str, Any]:
+        time.sleep(0.05)
+        return step(run)
+
+    monkeypatch.setattr(LiveRun, "step", slow_step)
+    with client.websocket_connect("/ws/live") as ws:
+        ws.receive_json()
+        ws.send_json({"type": "step", "seconds": 30})
+        _read_until(ws, lambda m: m["t"] == 3)
+        ws.send_json({"type": command, **({"seed": 1} if command == "reset" else {})})
+        reply = _read_until(ws, lambda m: m["type"] != "tick")[-1]
+        assert reply["t"] < 10
+        assert reply["mode"] == {"pause": "paused", "play": "running"}.get(
+            command, "ready"
+        )
+        if command != "play":
+            assert _replies(ws) == []
+
+
+def test_websocket_every_message_has_mode_and_time_and_sync_answers(
+    client: TestClient,
+) -> None:
+    with client.websocket_connect("/ws/live") as ws:
+        messages = [ws.receive_json()]
+        ws.send_json({"type": "step", "seconds": 1})
+        messages += _read_until(ws, lambda m: m["type"] == "tick")
+        ws.send_json({"type": "sync"})
+        messages.append(ws.receive_json())
+        assert messages[-1]["type"] == "state"
+        ws.send_text("not json")
+        messages.append(ws.receive_json())
+        assert {m["type"] for m in messages} == {"start", "state", "tick", "error"}
+        assert all({"mode", "t"} <= set(m) for m in messages)
+        assert (messages[-1]["mode"], messages[-1]["t"]) == ("paused", 1)
+
+
+def test_websocket_reports_a_burst_that_waits_for_the_next_second(
+    client: TestClient,
+) -> None:
+    with client.websocket_connect("/ws/live") as ws:
+        assert ws.receive_json()["burst_pending"] is False
+        ws.send_json({"type": "inject_burst", "fraction": 0.2, "duration": 30})
+        assert ws.receive_json()["burst_pending"] is True
+        ws.send_json({"type": "step", "seconds": 1})
+        tick = _read_until(ws, lambda m: m["type"] == "tick")[-1]
+        assert _event_types([tick]) == ["burst_start"]
+        ws.send_json({"type": "sync"})
+        assert ws.receive_json()["burst_pending"] is False
 
 
 def test_replay_matches_batch_run(client: TestClient) -> None:

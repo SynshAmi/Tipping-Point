@@ -1,12 +1,12 @@
 import { useRef } from "react";
 import { Icon } from "../Icon";
 import { clock } from "./labels";
-import type { LiveState, Phase, Send, Settings, Speed, StepSize, Tick } from "./useLiveRun";
+import type { LiveState, Mode, Send, Settings, Speed, StepSize, Tick } from "./useLiveRun";
 import type { usePlayback } from "./usePlayback";
 
 const SPEEDS: Speed[] = [1, 5, 20];
 const STEP_SIZES: StepSize[] = [1, 5, 30];
-const MAIN_LABELS: Record<Phase, string> = {
+const MAIN_LABELS: Record<Mode, string> = {
   ready: "Start",
   running: "Pause",
   paused: "Resume",
@@ -25,7 +25,7 @@ interface Props {
 
 export function Playback({ state, settings, tick, playback, send, view }: Props) {
   const mainButton = useRef<HTMLButtonElement>(null);
-  const { phase, viewIndex } = state;
+  const { mode, viewIndex } = state;
   const { stepSize } = playback;
   const open = state.connection === "open";
 
@@ -43,36 +43,20 @@ export function Playback({ state, settings, tick, playback, send, view }: Props)
             ref={mainButton}
             type="button"
             className="main-button"
-            title={`${MAIN_LABELS[phase]} (Space)`}
+            title={`${MAIN_LABELS[mode]} (Space)`}
             aria-keyshortcuts="Space"
             aria-disabled={!open}
             onClick={playback.toggle}
           >
-            <Icon name={phase === "running" ? "pause" : "play"} />
-            {MAIN_LABELS[phase]}
+            <Icon name={mode === "running" ? "pause" : "play"} />
+            {MAIN_LABELS[mode]}
           </button>
-          <IconButton
-            label={`Step back ${stepSize} s`}
-            icon="stepBack"
-            shortcut="ArrowLeft"
-            keyName="←"
-            disabled={!playback.canStepBack}
-            onClick={playback.stepBack}
-          />
-          <IconButton
-            label={`Step forward ${stepSize} s`}
-            icon="stepForward"
-            shortcut="ArrowRight"
-            keyName="→"
-            disabled={!playback.canStepForward}
-            onClick={playback.stepForward}
-          />
           <IconButton
             label="Reset"
             icon="restart"
             shortcut="R"
             keyName="R"
-            disabled={!open}
+            disabled={!playback.canReset}
             onClick={playback.reset}
           />
         </div>
@@ -86,21 +70,42 @@ export function Playback({ state, settings, tick, playback, send, view }: Props)
           </button>
         )}
       </div>
-      <div className="choices">
-        <Choice
-          name="Step"
-          options={STEP_SIZES}
-          unit=" s"
-          value={stepSize}
-          onChange={playback.setStepSize}
-        />
-        <Choice
-          name="Speed"
-          options={SPEEDS}
-          unit="×"
-          value={settings.speed}
-          onChange={(speed) => send({ type: "set_speed", speed })}
-        />
+      {/* One slot: both groups keep their place, and the mode decides which one shows. */}
+      <div className="mode-slot">
+        <div className="mode-group" data-shown={mode === "running"}>
+          <Choice
+            name="Speed"
+            options={SPEEDS}
+            unit="×"
+            value={settings.speed}
+            onChange={(speed) => send({ type: "set_speed", speed })}
+          />
+        </div>
+        <div className="mode-group" data-shown={playback.manual}>
+          <IconButton
+            label={`Step back ${stepSize} s`}
+            icon="stepBack"
+            shortcut="ArrowLeft"
+            keyName="←"
+            disabled={!playback.canStepBack}
+            onClick={playback.stepBack}
+          />
+          <IconButton
+            label={`Step forward ${stepSize} s`}
+            icon="stepForward"
+            shortcut="ArrowRight"
+            keyName="→"
+            disabled={!open}
+            onClick={playback.stepForward}
+          />
+          <Choice
+            name="Step"
+            options={STEP_SIZES}
+            unit=" s"
+            value={stepSize}
+            onChange={playback.setStepSize}
+          />
+        </div>
       </div>
     </div>
   );

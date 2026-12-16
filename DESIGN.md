@@ -66,22 +66,21 @@ A full-width hero band on `--bg`, then the controls and Details on `--panel`. Th
 
 **Details** follows.
 
-**Playback:** main button, step back, step forward, reset, clock, step size (1 / 5 / 30 s) and speed (1× / 5× / 20×), the selected one as a filled pill. `Back to live` appears under the clock, so it never moves the row.
+**Playback:** main button, reset, clock, then one slot that holds either the speed (1× / 5× / 20×) or the step controls (back, forward, 1 / 5 / 30 s), the selected one as a filled pill. Controls that don't apply are hidden, not grayed out, and keep their space, so nothing moves. `Back to live` appears under the clock.
 
-| State | Main button | Meaning |
-|---|---|---|
-| Ready | Start | 00:00, waiting, empty chart |
-| Running | Pause | The simulation advances |
-| Paused | Resume | At the live edge |
-| Viewing past | Resume | Paused, with a cursor behind live. `Back to live` is shown |
-| Finished | Run again | 20:00, the run is over |
+| Mode | Main button | Slot | Meaning |
+|---|---|---|---|
+| Ready | Start | Empty | 00:00, waiting, empty chart. Reset is inactive |
+| Auto (running) | Pause | Speed | The simulation advances |
+| Manual (paused) | Resume | Step | Stands still. Steps and viewing the past |
+| Finished | Run again | Empty | 20:00, the run is over |
 
-- **Reset** goes to Ready from any state, with the same seed and the current settings. It never starts the run. Run again = Reset + Start.
-- **Step back** and a **click on a chart** move the cursor over recorded data; nothing is simulated again. Status, bar, numbers and Details show the values at the cursor.
-- **Step forward** moves the cursor toward live. At live it advances the simulation by exactly one step.
-- A step or a chart click pauses a running simulation first.
-- Inject burst, a policy change and a toggle return to live first, then apply. They also work while paused.
-- **Keys:** Space start/pause, ← / → step, R reset. Ignored while a field has focus or Setup is open.
+- **The server owns the mode and the time** (D36). The browser sends commands and shows what comes back. A command without an answer for 1 s is followed by a request for the current state.
+- **Reset** goes to Ready from any mode, with the same seed and the current settings. It never starts the run. Run again = Reset + Start.
+- **Step back** and a **click on a chart** move the cursor over recorded data, only in Manual; nothing is simulated again. The whole page shows that moment: status, bar, numbers, Details, and charts that end at the clock. The axes keep their length.
+- **Step forward** moves the cursor toward live. At live it advances the simulation by exactly one step. Any other playback command interrupts a step.
+- Inject burst, a policy change and a toggle work in every mode except Finished, and return to live first.
+- **Keys:** Space start/pause, ← / → step (Manual only), R reset. Ignored while a field has focus or Setup is open.
 - The 120 s warmup is never shown. The visible clock starts at 00:00 after it.
 
 Behind **Details** (a disclosure with a chevron, below the controls): Rejected (429), Retry amplification, Wasted requests, Since burst ended, Research verdict (300 s), and the load chart. Labels only, values right-aligned.
@@ -121,7 +120,7 @@ Lab time charts:
 - Goodput line: `--strong`, 2.5px, with a thin background-colored edge that keeps it readable on lemon. Load line: 1.5px, because it spikes every few seconds.
 - Burst = solid lemon band. Stuck period = diagonal lemon hatching, 4px stripes in light and 2.5px in dark. Only the first of each is labeled.
 - Events sit on the top edge as a small tick with a short label ("Burst", "→ Retry budget", "Cooldown"). A label that would overlap the one before is left out.
-- Viewing the past draws a vertical `--strong` line at the cursor.
+- Nothing is drawn past the clock: lines, bands and markers all end there. Viewing the past also draws a vertical `--strong` line at the cursor.
 - Load chart: the area above capacity is lemon, the requests the provider can't serve.
 
 ## Motion

@@ -170,7 +170,7 @@ Format: decision · why · rejected alternatives.
 - **Effect on D31:** the default burst still reaches STUCK 30 s after it ends, about 8 s at 5×.
 
 ### D34 — Playback state machine and verdict column
-- **Partly superseded by D35:** the verdict column, the two-row playback bar and no lemon on buttons. The state machine is unchanged.
+- **Partly superseded by D35:** the verdict column, the two-row playback bar and no lemon on buttons. The state machine is unchanged. **D36** replaces how steps run, the messages, and what is shown when.
 - **Why:** review feedback. A reset played by itself, the clock started at 02:00, and the status was easy to miss. Replaces the playback and status parts of D32 and the reset rule of D30.
 - **States:** the server owns ready, running, paused and finished, and creates no ticks outside running except for an explicit step. Viewing the past is only a cursor in the browser, because the server never needs to know about it.
 - **Messages:** `play`, `pause` and `step {1, 5, 30}` replace `set_paused`. The server reports each change as `state`. `reset` always ends in ready.
@@ -191,3 +191,14 @@ Format: decision · why · rejected alternatives.
 - **Back to live** sits under the clock, so showing it does not move the chart or the row.
 - **Status word size** is also limited by the window height, so the control row is visible at 1366 × 768.
 - **Rejected:** the split layout with a verdict column (6.3b, 6.3c).
+
+### D36 — Auto and manual playback, with the server as the only source of truth
+- **Why:** pausing and resuming did not always work, and a chart could run ahead of the clock. All three reports had the same root: the browser and the server could show different things.
+- **Cause 1, steps blocked everything:** a step of 30 s was one command that the server finished before it read the next one. With immediate retries a storm costs about 0.15 s per simulated second, so the clock kept moving for 4 to 5 s under a "Resume" button, and clicks waited in the queue. Now a step is a number of seconds left, and the server reads commands between any two seconds.
+- **Cause 2, two times on one page:** while viewing the past, the clock showed the cursor but bands and lines were drawn to the live edge. Now everything ends at the clock.
+- **Modes:** ready, running (auto), paused (manual), finished. Speed belongs to auto, step controls and viewing the past belong to manual. They share one slot.
+- **Messages:** every message carries `mode` and `t`. Every command is answered with `state` (all settings) or `error`, also when there was nothing to do. `sync` only asks for the state.
+- **Browser:** shows no setting before the server confirms it, and ignores a second from before a pause. Without an answer in 1 s it syncs; after 5 more it reports a lost connection.
+- **Still local:** the viewing cursor and the selected step size. The server has no use for them.
+- **End-to-end tests:** Playwright against the production preview, because these bugs only show with both sides running. New dev dependency `@playwright/test`.
+- **Rejected:** cancelling a second that is being simulated (the engine has no safe point inside one, and the longest takes about 0.3 s); a faint line for the data after the cursor (it would again show more than the clock).

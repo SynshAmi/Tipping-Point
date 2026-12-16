@@ -59,11 +59,16 @@ class LiveRun:
         self._cooldowns_seen = self._sim.provider.cooldown_triggers
 
     @property
+    def t(self) -> int:
+        """Seconds on the visible clock."""
+        return self.now - self._start_s
+
+    @property
     def finished(self) -> bool:
         return self.now >= self.config.total_duration_s
 
     def describe(self) -> dict[str, Any]:
-        """Return the settings a client needs before the first tick."""
+        """Return the current settings, and whether a burst waits for the next second."""
         cfg = self.config
         return {
             "seed": cfg.seed,
@@ -74,6 +79,7 @@ class LiveRun:
             "toggles": {name: getattr(cfg, name) for name in TOGGLES},
             "burst_fraction": cfg.burst_capacity_fraction,
             "burst_duration_s": cfg.burst_duration_s,
+            "burst_pending": any(e["type"] == "burst_start" for e in self._events),
         }
 
     def set_policy(self, name: str) -> None:
@@ -124,10 +130,9 @@ class LiveRun:
         # The bucket just simulated, so a burst ending now still counts.
         in_burst = self._burst_end_s is not None and self.now <= self._burst_end_s
         metrics = self._sim.metrics
-        t = self.now - self._start_s
         bucket = self.now - 1
         tick = {
-            "t": t,
+            "t": self.t,
             "goodput": self._goodput(int(self.config.rolling_window_s)),
             "baseline": self._baseline,
             "goodput_ratio": self._goodput_ratio(),
@@ -138,7 +143,7 @@ class LiveRun:
             / 60
             * (self._burst_fraction if in_burst else 1.0),
             **self._rolling_ratios(),
-            "status": self._status if t > 0 else "ready",
+            "status": self._status if self.t > 0 else "ready",
             "metastable_confirmed": self._metastable_confirmed,
             "seconds_since_burst_end": self._seconds_since_burst_end(),
             "events": self._events,
@@ -147,7 +152,7 @@ class LiveRun:
         return tick
 
     def _add_event(self, kind: str, **details: Any) -> None:
-        self._events.append({"type": kind, "t": self.now - self._start_s, **details})
+        self._events.append({"type": kind, "t": self.t, **details})
 
     def _goodput(self, window_s: int) -> float:
         """Mean completed tasks per second over the last window_s seconds."""

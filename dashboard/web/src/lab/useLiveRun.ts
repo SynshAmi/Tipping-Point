@@ -4,8 +4,8 @@ export type Status = "ready" | "healthy" | "degraded" | "stuck";
 export type Speed = 1 | 5 | 20;
 export type StepSize = 1 | 5 | 30;
 
-/** The server's playback state. Viewing the past is local, see `viewIndex`. */
-export type Phase = "ready" | "running" | "paused" | "finished";
+/** Owned by the server (D36). Running is the automatic mode, paused the manual one. */
+export type Mode = "ready" | "running" | "paused" | "finished";
 
 export interface Settings {
   speed: Speed;
@@ -17,6 +17,8 @@ export interface Settings {
   toggles: Record<string, boolean>;
   burst_fraction: number;
   burst_duration_s: number;
+  /** A burst was injected, and starts with the next simulated second. */
+  burst_pending: boolean;
 }
 
 export type LiveEvent = { t: number } & (
@@ -43,11 +45,13 @@ export interface Tick {
   events: LiveEvent[];
 }
 
-type ServerMessage =
-  | ({ type: "start"; state: Phase; tick: Tick } & Settings)
+/** Every message reports the mode and the time of the run. */
+type ServerMessage = { mode: Mode; t: number } & (
+  | ({ type: "start"; tick: Tick } & Settings)
+  | ({ type: "state" } & Settings)
   | ({ type: "tick" } & Tick)
-  | { type: "state"; state: Phase }
-  | { type: "error"; message: string };
+  | { type: "error"; message: string }
+);
 
 type Command =
   | { type: "inject_burst"; fraction: number; duration: number }
@@ -57,18 +61,24 @@ type Command =
   | { type: "play" }
   | { type: "pause" }
   | { type: "step"; seconds: StepSize }
-  | { type: "reset"; seed: number };
+  | { type: "reset"; seed: number }
+  | { type: "sync" };
+
+/** A command without an answer for this long is followed by a sync. */
+const ACK_MS = 1000;
+/** And without an answer to that, the connection counts as lost. */
+const LOST_MS = 5000;
 
 export interface LiveState {
   connection: "connecting" | "open" | "lost";
   settings: Settings | null;
-  phase: Phase;
+  mode: Mode;
   /** ticks[i] is the state at i seconds, so an index is also a time. */
   ticks: Tick[];
-  /** The past tick on screen; null follows the live edge. */
+  /** The past tick on screen, only while paused; null follows the live edge. */
   viewIndex: number | null;
-  /** True from the click until the server reports the burst or rejects it. */
-  burstRequested: boolean;
+  /** True from the click until the burst starts or the server rejects it. */
+  burstPending: boolean;
   error: string | null;
 }
 
@@ -81,10 +91,10 @@ type Action =
 const INITIAL: LiveState = {
   connection: "connecting",
   settings: null,
-  phase: "ready",
+  mode: "ready",
   ticks: [],
   viewIndex: null,
-  burstRequested: false,
+  burstPending: false,
   error: null,
 };
 
@@ -93,9 +103,15 @@ function reduce(state: LiveState, action: Action): LiveState {
     case "received":
       return receive(state, action.messages);
     case "sent":
-      return applyCommand({ ...state, error: null }, action.command);
+      return {
+        ...state,
+        error: null,
+        // Controls act on the live run, so using one leaves the past.
+        viewIndex: null,
+        burstPending: state.burstPending || action.command.type === "inject_burst",
+      };
     case "viewed":
-      return { ...state, viewIndex: action.index };
+      return state.mode === "paused" ? { ...state, viewIndex: action.index } : state;
     case "lost":
       return { ...state, connection: "lost" };
   }
@@ -104,64 +120,45 @@ function reduce(state: LiveState, action: Action): LiveState {
 function receive(state: LiveState, messages: ServerMessage[]): LiveState {
   const next = { ...state, ticks: [...state.ticks] };
   for (const message of messages) {
+    // Once the run is paused, a second from before the pause must not move the clock.
+    if (message.type === "tick" && message.mode === "running" && next.mode !== "running") {
+      continue;
+    }
+    next.mode = message.mode;
     switch (message.type) {
       case "start":
         next.connection = "open";
         next.settings = message;
-        next.phase = message.state;
         next.ticks = [message.tick];
-        next.viewIndex = null;
-        next.burstRequested = false;
+        next.burstPending = message.burst_pending;
+        break;
+      case "state":
+        next.settings = message;
+        next.burstPending = message.burst_pending;
         break;
       case "tick":
         next.ticks.push(message);
         if (message.events.some((event) => event.type === "burst_start")) {
-          next.burstRequested = false;
+          next.burstPending = false;
         }
         break;
       case "error":
-        next.burstRequested = false;
+        next.burstPending = false;
         next.error = message.message;
         break;
-      case "state":
-        next.phase = message.state;
-        break;
     }
+  }
+  if (next.mode !== "paused" || messages.some((m) => m.type === "start")) {
+    next.viewIndex = null;
   }
   return next;
-}
-
-/**
- * Show a control's new value at once; the server applies it between ticks.
- * Controls act on the live run, so using one leaves the past.
- */
-function applyCommand(state: LiveState, command: Command): LiveState {
-  const { settings } = state;
-  if (!settings) return state;
-  switch (command.type) {
-    case "inject_burst":
-      return { ...state, viewIndex: null, burstRequested: true };
-    case "set_policy":
-      return { ...state, viewIndex: null, settings: { ...settings, policy: command.name } };
-    case "set_toggle": {
-      const toggles = { ...settings.toggles, [command.name]: command.value };
-      return { ...state, viewIndex: null, settings: { ...settings, toggles } };
-    }
-    case "set_speed":
-      return { ...state, settings: { ...settings, speed: command.speed } };
-    case "play":
-    case "step":
-    case "reset":
-      return { ...state, viewIndex: null };
-    case "pause":
-      return state;
-  }
 }
 
 /** Connect to the live simulation; one run per page visit. */
 export function useLiveRun() {
   const [state, dispatch] = useReducer(reduce, INITIAL);
   const socket = useRef<WebSocket | null>(null);
+  const ackTimer = useRef(0);
 
   useEffect(() => {
     const scheme = location.protocol === "https:" ? "wss" : "ws";
@@ -172,7 +169,12 @@ export function useLiveRun() {
     let waiting: ServerMessage[] = [];
     let frame = 0;
     ws.onmessage = (event) => {
-      waiting.push(JSON.parse(event.data));
+      const message: ServerMessage = JSON.parse(event.data);
+      if (message.type !== "tick") {
+        clearTimeout(ackTimer.current);
+        ackTimer.current = 0;
+      }
+      waiting.push(message);
       frame ||= requestAnimationFrame(() => {
         dispatch({ type: "received", messages: waiting });
         waiting = [];
@@ -185,14 +187,26 @@ export function useLiveRun() {
       ws.onmessage = null;
       ws.onclose = null;
       cancelAnimationFrame(frame);
+      clearTimeout(ackTimer.current);
       ws.close();
     };
   }, []);
 
   const send = useCallback((command: Command) => {
-    if (socket.current?.readyState !== WebSocket.OPEN) return;
-    socket.current.send(JSON.stringify(command));
+    const ws = socket.current;
+    if (ws?.readyState !== WebSocket.OPEN) return;
+    ws.send(JSON.stringify(command));
     dispatch({ type: "sent", command });
+
+    // Never wait silently: ask again, then give up with a message.
+    ackTimer.current ||= window.setTimeout(() => {
+      ws.send(JSON.stringify({ type: "sync" } satisfies Command));
+      ackTimer.current = window.setTimeout(() => {
+        ws.onmessage = null;
+        ws.close();
+        dispatch({ type: "lost" });
+      }, LOST_MS);
+    }, ACK_MS);
   }, []);
 
   const view = useCallback(

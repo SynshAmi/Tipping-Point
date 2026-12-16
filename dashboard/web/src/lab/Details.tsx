@@ -9,7 +9,7 @@ interface Props {
   tick: Tick;
   viewedTime: number | null;
   markers: Marker[];
-  onSeek: (time: number) => void;
+  onSeek?: (time: number) => void;
 }
 
 export function Details({ settings, ticks, tick, viewedTime, markers, onSeek }: Props) {

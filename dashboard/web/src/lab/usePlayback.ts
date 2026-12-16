@@ -2,10 +2,10 @@ import { useEffect, useEffectEvent, useState } from "react";
 import type { LiveState, Send, Settings, StepSize } from "./useLiveRun";
 
 /**
- * The playback actions, for the buttons, the chart and the keyboard (D34).
+ * The playback actions, for the buttons, the chart and the keyboard (D34, D36).
  *
- * The server owns the phase (ready, running, paused, finished). Viewing the past is a
- * cursor over recorded ticks, and always pauses a running simulation first.
+ * Each one is a command to the server, which owns the mode. Only viewing the past is
+ * local: a cursor over recorded ticks, while the run is paused.
  */
 export function usePlayback(
   state: LiveState,
@@ -14,26 +14,27 @@ export function usePlayback(
   view: (index: number | null) => void,
 ) {
   const [stepSize, setStepSize] = useState<StepSize>(1);
-  const { phase, viewIndex } = state;
+  const { mode, viewIndex } = state;
   const live = state.ticks.length - 1;
   const current = viewIndex ?? live;
-  const canStepBack = current > 0;
-  const canStepForward =
-    viewIndex !== null || (state.connection === "open" && phase !== "finished");
+  const manual = mode === "paused";
+  const canStepBack = manual && current > 0;
+  const canReset = state.connection === "open" && mode !== "ready";
 
   function reset() {
-    send({ type: "reset", seed: settings.seed });
+    if (canReset) send({ type: "reset", seed: settings.seed });
   }
 
   function toggle() {
-    if (phase === "finished") reset();
-    send({ type: phase === "running" ? "pause" : "play" });
+    if (mode === "finished") reset();
+    send({ type: mode === "running" ? "pause" : "play" });
   }
 
   function seek(time: number) {
-    if (time >= live) return view(null);
-    if (phase === "running") send({ type: "pause" });
-    view(Math.max(0, time));
+    if (!manual) return;
+    // Stops a step that is still running.
+    if (viewIndex === null) send({ type: "pause" });
+    view(time < live ? Math.max(0, time) : null);
   }
 
   function stepBack() {
@@ -41,9 +42,9 @@ export function usePlayback(
   }
 
   function stepForward() {
-    if (!canStepForward) return;
+    if (!manual) return;
     if (viewIndex === null) send({ type: "step", seconds: stepSize });
-    else view(viewIndex + stepSize < live ? viewIndex + stepSize : null);
+    else seek(viewIndex + stepSize);
   }
 
   const onKeyDown = useEffectEvent((event: KeyboardEvent) => {
@@ -84,7 +85,8 @@ export function usePlayback(
     stepSize,
     setStepSize,
     canStepBack,
-    canStepForward,
+    canReset,
+    manual,
     toggle,
     reset,
     seek,

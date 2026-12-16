@@ -62,19 +62,23 @@ function LiveLab({ state, settings, send, view }: Props) {
   const { ticks, viewIndex } = state;
   const liveTick = ticks[ticks.length - 1];
   const tick = viewIndex === null ? liveTick : ticks[viewIndex];
-  const liveEvents = eventsIn(ticks);
+  // Nothing on screen is later than the clock.
+  const seen = ticks.slice(0, tick.t + 1);
+  const events = eventsIn(seen);
   const burst = customBurst ?? {
     fraction: settings.burst_fraction,
     duration: settings.burst_duration_s,
   };
-  const bursts = burstPeriods(liveEvents, liveTick.t);
-  const stuck = stuckPeriods(ticks);
-  const markers = eventMarkers(liveEvents);
-  const burstActive = bursts.length > 0 && liveTick.seconds_since_burst_end === null;
+  const bursts = burstPeriods(events, tick.t);
+  const stuck = stuckPeriods(seen);
+  const markers = eventMarkers(events);
+  const burstActive =
+    liveTick.seconds_since_burst_end === null &&
+    eventsIn(ticks).some((event) => event.type === "burst_start");
   const canInject =
     state.connection === "open" &&
-    state.phase !== "finished" &&
-    !state.burstRequested &&
+    state.mode !== "finished" &&
+    !state.burstPending &&
     !burstActive;
 
   return (
@@ -84,7 +88,7 @@ function LiveLab({ state, settings, send, view }: Props) {
         settings={settings}
         burst={burst}
         tick={tick}
-        events={eventsIn(ticks.slice(0, tick.t + 1))}
+        events={events}
       >
         <TimeChart
           title={`Goodput: completed tasks per second, ${settings.rolling_window_s}\u00a0s average`}
@@ -102,7 +106,7 @@ function LiveLab({ state, settings, send, view }: Props) {
           referenceName="Baseline"
           normal={liveTick.baseline}
           format={(value) => `${value.toFixed(1)} tasks/s`}
-          onSeek={playback.seek}
+          onSeek={playback.manual ? playback.seek : undefined}
         />
       </Hero>
 
@@ -165,7 +169,7 @@ function LiveLab({ state, settings, send, view }: Props) {
             tick={tick}
             viewedTime={viewIndex}
             markers={markers}
-            onSeek={playback.seek}
+            onSeek={playback.manual ? playback.seek : undefined}
           />
         )}
       </div>

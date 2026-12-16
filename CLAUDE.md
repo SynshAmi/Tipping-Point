@@ -27,6 +27,8 @@ EXPERIMENTS.md, and DESIGN.md (once it exists).
 - Dashboard (server + web): npm --prefix dashboard/web run dev, then open http://localhost:5173
 - Dashboard, production build (smooth, for demos): npm --prefix dashboard/web start, then open http://localhost:4173
 - Dashboard type check + build: npm --prefix dashboard/web run build
+- Dashboard end-to-end tests: npm --prefix dashboard/web run e2e (once: cd dashboard/web ; npx playwright install chromium).
+  Uses a production preview that is already open, so restart that after a server change and rebuild after a web change.
 
 ## Key results (for UI copy; source of truth is EXPERIMENTS.md)
 - Retries alone never sustain failure; failed-requests-cost-quota is the

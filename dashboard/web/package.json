@@ -7,7 +7,8 @@
     "dev:server": "cd ../.. && .venv\\Scripts\\python.exe -m uvicorn dashboard.server.app:app --port 8000",
     "dev:web": "vite",
     "build": "tsc && vite build",
-    "start": "npm run build && concurrently --kill-others --names server,web \"npm:dev:server\" \"vite preview\""
+    "start": "npm run build && concurrently --kill-others --names server,web \"npm:dev:server\" \"vite preview\"",
+    "e2e": "playwright test"
   },
   "dependencies": {
     "react": "^19.3.1",
@@ -16,6 +17,7 @@
     "recharts": "^3.11.3"
   },
   "devDependencies": {
+    "@playwright/test": "^1.66.0",
     "@types/react": "^19.3.4",
     "@types/react-dom": "^19.3.0",
     "@vitejs/plugin-react": "^6.3.1",

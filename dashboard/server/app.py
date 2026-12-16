@@ -69,8 +69,22 @@ class Reset(_Request):
     seed: int = Field(ge=0)
 
 
+class Sync(_Request):
+    """Ask for the current state, after a command that got no answer."""
+
+    type: Literal["sync"]
+
+
 Command = Annotated[
-    InjectBurst | SetPolicy | SetToggle | SetSpeed | Play | Pause | Step | Reset,
+    InjectBurst
+    | SetPolicy
+    | SetToggle
+    | SetSpeed
+    | Play
+    | Pause
+    | Step
+    | Reset
+    | Sync,
     Field(discriminator="type"),
 ]
 _commands: TypeAdapter[Command] = TypeAdapter(Command)
@@ -126,44 +140,52 @@ async def _simulate(ws: WebSocket, inbox: asyncio.Queue[str]) -> None:
             await session.apply(_commands.validate_json(raw))
         except ValidationError as err:
             message = "; ".join(e["msg"] for e in err.errors())
-            await ws.send_json({"type": "error", "message": message})
+            await session.send("error", message=message)
         except ValueError as err:
-            await ws.send_json({"type": "error", "message": str(err)})
+            await session.send("error", message=str(err))
 
 
 class _Session:
-    """One client's run and its playback state (D34).
+    """One client's run and its playback mode (D34, D36).
 
     ready -> running <-> paused, and finished at the end of the run. A step pauses;
     a reset always goes back to ready. Ticks are only paced while running.
     """
 
     run: LiveRun
-    state: Literal["ready", "running", "paused", "finished"]
+    mode: Literal["ready", "running", "paused", "finished"]
 
     def __init__(self, ws: WebSocket) -> None:
         self._ws = ws
         self._clock = asyncio.get_running_loop().time
         self._speed = DEFAULT_SPEED
         self._next_tick = self._clock()
+        # Seconds still to simulate for step commands.
+        self._steps_left = 0
 
     def wait_s(self) -> float | None:
         """Seconds until the next tick is due, or None when the run is standing still."""
-        if self.state != "running":
+        if self._steps_left:
+            return 0.0
+        if self.mode != "running":
             return None
         return max(0.0, self._next_tick - self._clock())
 
+    async def send(self, kind: str, **content: Any) -> None:
+        """Send a message; each one says which mode the run is in, and its time."""
+        await self._ws.send_json(
+            {"type": kind, "mode": self.mode, "t": self.run.t, **content}
+        )
+
+    async def _send_state(self) -> None:
+        await self.send("state", speed=self._speed, **self.run.describe())
+
     async def reset(self, config: Config) -> None:
         self.run = await asyncio.to_thread(LiveRun, config)
-        self.state = "ready"
-        await self._ws.send_json(
-            {
-                "type": "start",
-                "state": self.state,
-                "speed": self._speed,
-                **self.run.describe(),
-                "tick": self.run.tick(),
-            }
+        self.mode = "ready"
+        self._steps_left = 0
+        await self.send(
+            "start", speed=self._speed, **self.run.describe(), tick=self.run.tick()
         )
 
     async def tick(self) -> None:
@@ -172,11 +194,15 @@ class _Session:
         self._next_tick = max(
             self._next_tick + TICK_S / self._speed, self._clock() - MAX_LAG_S
         )
-        await self._ws.send_json({"type": "tick", **tick})
+        self._steps_left = max(0, self._steps_left - 1)
+        await self.send("tick", **tick)
         if self.run.finished:
-            await self._enter("finished")
+            self.mode = "finished"
+            self._steps_left = 0
+            await self._send_state()
 
     async def apply(self, command: Command) -> None:
+        """Carry out a command and answer it, also when there was nothing to do."""
         match command:
             case InjectBurst():
                 self.run.inject_burst(command.fraction, command.duration)
@@ -187,25 +213,22 @@ class _Session:
             case SetSpeed():
                 self._speed = command.speed
                 self._next_tick = self._clock()
-            case Play():
-                if self.state in ("ready", "paused"):
-                    self._next_tick = self._clock()
-                    await self._enter("running")
+            case Play() if self.mode in ("ready", "paused"):
+                self.mode = "running"
+                self._steps_left = 0
+                self._next_tick = self._clock()
             case Pause():
-                if self.state == "running":
-                    await self._enter("paused")
-            case Step():
-                if self.state != "finished":
-                    await self._enter("paused")
-                for _ in range(command.seconds):
-                    if not self.run.finished:
-                        await self.tick()
+                if self.mode == "running":
+                    self.mode = "paused"
+                self._steps_left = 0
+            case Step() if self.mode != "finished":
+                self.mode = "paused"
+                # Simulated by the main loop, so the next command can interrupt it.
+                self._steps_left += command.seconds
             case Reset():
                 await self.reset(replace(self.run.config, seed=command.seed))
-
-    async def _enter(self, state: Literal["running", "paused", "finished"]) -> None:
-        self.state = state
-        await self._ws.send_json({"type": "state", "state": state})
+                return
+        await self._send_state()
 
 
 async def _next_message(
