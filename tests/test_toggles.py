@@ -97,3 +97,19 @@ def test_cli_toggle_flags_wire_to_config(tmp_path: Path) -> None:
     assert cfg["context_inflation"] is True
     assert cfg["key_cooldown"] is True
     assert cfg["burst_enabled"] is False
+
+
+def test_e2_all_on_config_enables_all_three_toggles() -> None:
+    import importlib.util
+
+    spec = importlib.util.spec_from_file_location("run_e2", "experiments/run_e2.py")
+    assert spec is not None and spec.loader is not None
+    mod = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(mod)
+
+    by_name = dict(mod.CONFIGS)
+    assert by_name["all_on"] == {
+        "failed_costs_quota": True,
+        "context_inflation": True,
+        "key_cooldown": True,
+    }
