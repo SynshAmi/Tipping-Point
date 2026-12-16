@@ -93,3 +93,7 @@ Format: decision · why · rejected alternatives.
 ### D23 — Recovery check starts after rolling window clears; final state checked
 - **Why:** Rolling window at the first check overlapped pre-burst seconds, so short bursts looked recovered; check now starts after the window clears (`burst_end_s + rolling_window_s`); final state also checked (`final_goodput_ratio < 0.5`).
 - **Rejected:** checking `burst_end_s + 1` where the 10 s window still includes burst/pre-burst seconds.
+
+### D24 — Per-run sweep JSONs are not committed
+- **Why:** Per-run sweep JSONs are not committed (too large). Dashboard replay re-runs the simulation from the cell's config + seed, which is deterministic and gives identical results.
+- **Rejected:** committing hundreds of MB of per-run sweep JSONs into git.
