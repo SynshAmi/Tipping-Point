@@ -1,4 +1,5 @@
 import { Link, NavLink, Outlet } from "react-router";
+import { Logo } from "./Logo";
 import { ThemeToggle } from "./ThemeToggle";
 import "./shell.css";
 
@@ -10,7 +11,9 @@ export function App() {
       </a>
       <header className="nav">
         <nav className="nav-inner" aria-label="Main">
-          <Link className="nav-brand" to="/">
+          {/* Named here, because some screen readers spell out CSS capitals. */}
+          <Link className="nav-brand" to="/" aria-label="Tipping point">
+            <Logo />
             Tipping point
           </Link>
           <ul className="nav-links">

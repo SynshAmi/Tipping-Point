@@ -39,6 +39,7 @@ Rules:
 | Status word | Anton | 64–160px | Uppercase. One per page. Scales with the window width and height, so the controls stay in view on a laptop. |
 | Section headline | Anton | 56–72px | Uppercase, short (≤ 5 words). |
 | Hero number | Anton | 48–64px | Max one per view. Not used on the Lab. |
+| Nav wordmark | Anton | 22px | Uppercase, next to the logo badge. |
 | Body / UI | Archivo (normal width) | 16px / 1.6 | Sentence case. Tabular numbers. |
 | Context labels | Archivo Expanded (wdth 125) | 13px, weight 500, tracking 0.08em, uppercase | Lab hero only, `--ink`. |
 | Small | Archivo | 14px | Notes, secondary values. |
@@ -46,6 +47,12 @@ Rules:
 
 - Never use Anton for paragraphs, controls or tables.
 - Line length for prose: max ~65 characters.
+
+## Logo
+- A lemon square with a bold navy T, tipped 14° to the left: a system at its tipping point. The same colors in both themes.
+- The T is two rectangles, no font. Its margins to the four edges are equal after the rotation.
+- Nav: 28px badge, 10px gap, wordmark in `--ink`. It links to the Lab.
+- Browser tab and home screen: the badge alone (`public/icon.svg`, 32px and 180px PNG). `Logo.tsx` draws the same shape, so change both together.
 
 ## Spacing and grid
 - 8px base unit. Section padding 96–128px desktop, 48–64px mobile. The Lab is denser: 24px above the status word, 48px below Details.

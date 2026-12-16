@@ -66,8 +66,17 @@ main {
 }
 
 .nav .nav-brand {
-  font-weight: 700;
+  gap: 10px;
+  font: 400 22px / 1 var(--font-display);
+  letter-spacing: 0.02em;
   text-decoration-line: none;
+  text-transform: uppercase;
+  white-space: nowrap;
+}
+
+.logo {
+  width: 28px;
+  height: 28px;
 }
 
 /* The button is taller than the switch it draws, so it is easy to tap. */
