@@ -76,3 +76,21 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
   - Prediction match: `30/38` non-boundary cells (`u*(1+r) != 1`) match (`u*(1+r) > 1` -> `>= 0.5` metastable); both `u*(1+r) == 1` boundary cells (`(0.2, 4)` and `(0.5, 1)`) had `0.00` metastable (`32/40` if `<= 1` predicts recover).
 - Plot: `results/E2b.png`
 - Conclusion: Pending audit.
+
+### E2c — Fluid model prediction vs `E2b`
+- Date: 2026-12-16
+- Status: pending audit
+- Question: Does the fluid model (`max_p A(p) >= C`) match the `E2b` metastable boundary better than `u * (1 + r) > 1`?
+- Prediction (written before comparing, `1` = stuck, `0` = recover):
+  - `u=0.2..0.4`: `0` for all `r=0..4`
+  - `u=0.5`: `0` for `r=0..3`, `1` for `r=4`
+  - `u=0.6`: `0` for `r=0..2`, `1` for `r=3..4`
+  - `u=0.7`: `0` for `r=0..2`, `1` for `r=3..4`
+  - `u=0.8`: `0` for `r=0..1`, `1` for `r=2..4`
+  - `u=0.9`: `0` for `r=0..1`, `1` for `r=2..4`
+- Config + seed: `fluid.py` (`calls_per_task=5`, `rpm_limit=6000`) compared against `results/E2b.csv`
+- Result:
+  - Simple formula (`u*(1+r) > 1`): `32/40` matches (`FP=8` predicted stuck but recovered, `FN=0`).
+  - Fluid model (`max_p A(p) >= C`): `35/40` matches (`FP=0`, `FN=5` predicted recover at `(0.5,3)`, `(0.6,2)`, `(0.7,2)`, `(0.8,1)`, `(0.9,1)` but stuck in sim).
+- Plot: `results/E2b.png`
+- Conclusion: Pending audit.
