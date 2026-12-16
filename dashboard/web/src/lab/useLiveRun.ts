@@ -4,6 +4,7 @@ export type Status = "healthy" | "degraded" | "stuck";
 export type Speed = 1 | 5 | 20;
 
 export interface Settings {
+  speed: Speed;
   seed: number;
   duration_s: number;
   warmup_s: number;
@@ -53,7 +54,6 @@ type Command =
 export interface LiveState {
   connection: "connecting" | "open" | "lost";
   settings: Settings | null;
-  speed: Speed;
   ticks: Tick[];
   events: LiveEvent[];
   /** True from the click until the server reports the burst or rejects it. */
@@ -70,7 +70,6 @@ type Action =
 const INITIAL: LiveState = {
   connection: "connecting",
   settings: null,
-  speed: 1,
   ticks: [],
   events: [],
   burstRequested: false,
@@ -134,7 +133,7 @@ function applyCommand(state: LiveState, command: Command): LiveState {
       return { ...state, settings: { ...settings, toggles } };
     }
     case "set_speed":
-      return { ...state, speed: command.speed };
+      return { ...state, settings: { ...settings, speed: command.speed } };
     case "reset":
       return state;
   }

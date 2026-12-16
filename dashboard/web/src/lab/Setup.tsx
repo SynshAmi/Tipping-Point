@@ -12,13 +12,12 @@ export interface Burst {
 interface Props {
   dialog: RefObject<HTMLDialogElement | null>;
   settings: Settings;
-  speed: Speed;
   burst: Burst;
   onBurstChange: (burst: Burst) => void;
   send: Send;
 }
 
-export function Setup({ dialog, settings, speed, burst, onBurstChange, send }: Props) {
+export function Setup({ dialog, settings, burst, onBurstChange, send }: Props) {
   function reset(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
     const seed = Number(new FormData(event.currentTarget).get("seed"));
@@ -89,7 +88,7 @@ export function Setup({ dialog, settings, speed, burst, onBurstChange, send }: P
               <input
                 type="radio"
                 name="speed"
-                checked={speed === value}
+                checked={settings.speed === value}
                 onChange={() => send({ type: "set_speed", speed: value })}
               />
               <span>{value}×</span>

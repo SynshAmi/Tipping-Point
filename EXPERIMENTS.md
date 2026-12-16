@@ -21,6 +21,7 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | E3 | Which sustaining effect keeps the system stuck? | 2 | audited |
 | E4 | Which policies recover, how fast, at what normal-load cost? | 2 | audited |
 | E4b | Which policies rescue a run that is already stuck? | 2 | logged |
+| E4c | Does Retry-After jitter change whether `admission_control` rescues a stuck run? | 2 | logged |
 | E5 | Do sim predictions match real-HTTP runs within ±20%? | 3 | Planned |
 | E6 | (Optional) Does a real local model change the results? | 3 | Planned |
 | E7 | Does the gateway rescue stuck runs with ≤ 5% overhead? | 3 | Planned |
@@ -138,4 +139,18 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | `backoff_jitter` | 0/5 | - | 0.00 |
 
 - Why admission control fails: it lowers the average load enough, but not the peaks. It sends 73-75 requests/s against a capacity of 100/s, yet 32-33% of seconds are over capacity. Rejections repeat every 6 s (autocorrelation 0.92-0.95), because rejected calls all wait the same 5 s `Retry-After` and come back together. Each wave empties the 1 s bucket and its rejected requests push the quota into debt; between waves quota goes unused. Admission control sheds on the 10 s average 429 rate (0.48-0.49) and only turns away new tasks, not retries already in flight, so it settles at about half the tasks shed (0.47-0.49) and 0.46-0.50 of baseline goodput.
-- Conclusion: `retry_budget`, `no_retry` and `circuit_breaker` rescue 5/5 stuck runs; `admission_control` and `backoff_jitter` rescue 0/5. E4 had all toggles on and the policy in place from the start, so the two are not directly comparable.
+- Conclusion: Prevention and rescue differ: admission control prevents collapse (E4) but cannot rescue a stuck system (E4b); retry budget does both. `retry_budget`, `no_retry` and `circuit_breaker` rescue 5/5 stuck runs; `admission_control` and `backoff_jitter` rescue 0/5. E4 had all toggles on and the policy in place from the start, so the two are not directly comparable.
+
+### E4c — Admission control rescue with Retry-After jitter
+- Date: 2026-12-16
+- Status: logged
+- Question: Does Retry-After jitter change whether `admission_control` rescues a stuck run?
+- Config + seed: as E4b, switch to `admission_control` at burst end + `60s`, `retry_after_jitter_s` in `{0, 1, 2, 5}` for the whole run (also before the switch), `seed` in `{1..5}` (20 runs, `experiments/run_e4c.py`). Recovered = as in E4b: rolling goodput reaches 90% of baseline at least once.
+- Result (`results/E4c.csv`; medians over 5 seeds, range in brackets; final ratio is the last 120 s of the 300 s, divided by baseline):
+
+| Jitter | Goodput ratio at switch | Recovered | Median time to recover | Final goodput ratio | 429 rate | Shed share |
+|---|---|---|---|---|---|---|
+| 0 s | 0.11 | 0/5 | - | 0.48 (0.46-0.50) | 0.48 | 0.48 |
+| 1 s | 0.16 | 2/5 | 48 s | 0.52 (0.50-0.52) | 0.44 | 0.43 |
+| 2 s | 0.34 | 5/5 | 34 s | 0.58 (0.55-0.60) | 0.37 | 0.36 |
+| 5 s | 0.35 | 5/5 | 26 s | 0.99 (0.96-1.01) | 0.05 | 0.05 |

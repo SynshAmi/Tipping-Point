@@ -88,6 +88,7 @@ Format: decision · why · rejected alternatives.
 
 ### D22 — 1 s token bucket capacity limitation
 - **Why:** Token buckets hold 1 s of capacity, stricter than real per-minute windows; may make metastability easier to reach. Limitation.
+- **Note:** OpenAI's Help Center says per-minute limits may also be enforced over 1-second periods (https://help.openai.com/en/articles/5955598-api-rate-limits), so a 1 s bucket is a documented possibility, not only a modeling shortcut.
 - **Rejected:** modeling 60 s bursty buckets in Stage 1/2 (kept 1 s smoothing for clean continuous rate limiting).
 
 ### D23 — Recovery check starts after rolling window clears; final state checked
@@ -131,6 +132,7 @@ Format: decision · why · rejected alternatives.
 ### D29 — Live defaults
 - **What:** `failed_costs_quota` on, `sdk_default` policy, burst preset 0.2 capacity for 10 s. Batch defaults in `Config` are unchanged.
 - **Why:** matches OpenAI's documented behavior that failed requests count toward rate limits. With these settings the run stayed metastable in 11 of 11 seeds tried (42 and 1–10), so the first click shows the failure.
+- **Source:** OpenAI Help Center, "Unsuccessful requests contribute to per-minute limits" (https://help.openai.com/en/articles/5955598-api-rate-limits).
 - **Rejected:** all toggles off (the burst recovers by itself, so there is nothing to rescue).
 
 ### D30 — Lab page layout and chart
@@ -139,3 +141,8 @@ Format: decision · why · rejected alternatives.
 - **Time axis:** shows 300 s and grows by 300 s when a run fills it. The axis stays still between ticks, and the burst stays in view.
 - **Reset:** the old run stays on screen until the new run's warmup has arrived, so the layout does not jump.
 - **Rejected:** a sliding time window (everything moves all the time, and the burst scrolls out of view).
+
+### D31 — Lab opens at 5× speed
+- **Why:** ready for a demo: the default burst reaches STUCK in about 8 s instead of about 40 s at 1×.
+- **How:** the server sets the speed and sends it in the `start` message, so the page always shows the real value. A reset keeps the chosen speed.
+- **Rejected:** a second default in the web code (the two could drift apart).

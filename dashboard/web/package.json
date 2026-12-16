@@ -6,7 +6,8 @@
     "dev": "concurrently --kill-others --names server,web \"npm:dev:server\" \"npm:dev:web\"",
     "dev:server": "cd ../.. && .venv\\Scripts\\python.exe -m uvicorn dashboard.server.app:app --port 8000",
     "dev:web": "vite",
-    "build": "tsc && vite build"
+    "build": "tsc && vite build",
+    "start": "npm run build && concurrently --kill-others --names server,web \"npm:dev:server\" \"vite preview\""
   },
   "dependencies": {
     "react": "^19.3.1",

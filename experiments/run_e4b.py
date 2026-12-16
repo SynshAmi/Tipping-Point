@@ -38,13 +38,16 @@ def _retry_wave(rejected: np.ndarray) -> tuple[int | None, float | None]:
     return lags[best], corr[best]
 
 
-def _run_one(task: tuple[str, int]) -> dict[str, Any]:
-    policy, seed = task
+def run_rescue(
+    policy: str, seed: int, retry_after_jitter_s: float = 0.0
+) -> dict[str, Any]:
+    """Let sdk_default get stuck, switch to `policy`, and measure what follows."""
     cfg = Config(
         policy="sdk_default",
         burst_capacity_fraction=0.2,
         burst_duration_s=30.0,
         failed_costs_quota=True,
+        retry_after_jitter_s=retry_after_jitter_s,
         seed=seed,
     )
     switch_s = int(cfg.burst_start_s + cfg.burst_duration_s) + SWITCH_AFTER_BURST_END_S
@@ -93,7 +96,7 @@ def _run_one(task: tuple[str, int]) -> dict[str, Any]:
 
 def main() -> None:
     with multiprocessing.Pool() as pool:
-        rows = pool.map(_run_one, [(p, s) for p in POLICIES for s in SEEDS])
+        rows = pool.starmap(run_rescue, [(p, s) for p in POLICIES for s in SEEDS])
 
     with OUT_CSV.open("w", newline="", encoding="utf-8") as f:
         writer = csv.DictWriter(f, fieldnames=list(rows[0]))

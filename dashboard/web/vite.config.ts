@@ -13,4 +13,6 @@ export default defineConfig({
       "/ws": { target: SERVER, ws: true },
     },
   },
+  // Uses the proxy above too.
+  preview: { port: 4173, strictPort: true },
 });

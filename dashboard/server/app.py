@@ -18,6 +18,7 @@ from tippingpoint.engine import Simulation
 RESULTS_DIR = Path(__file__).parents[2] / "results"
 # Wall-clock seconds per simulated second at speed 1.
 TICK_S = 1.0
+DEFAULT_SPEED = 5
 # How far pacing may fall behind before it stops trying to catch up.
 MAX_LAG_S = 1.0
 
@@ -102,8 +103,8 @@ async def _receive(ws: WebSocket, inbox: asyncio.Queue[str]) -> None:
 async def _simulate(ws: WebSocket, inbox: asyncio.Queue[str]) -> None:
     """Alternate between ticks and controls, so controls never land mid-tick."""
     clock = asyncio.get_running_loop().time
-    speed = 1
-    run = await _start(ws, live_config())
+    speed = DEFAULT_SPEED
+    run = await _start(ws, live_config(), speed)
     next_tick = clock()
     while True:
         wait_s = None if run.finished else max(0.0, next_tick - clock())
@@ -125,7 +126,9 @@ async def _simulate(ws: WebSocket, inbox: asyncio.Queue[str]) -> None:
                     speed = command.speed
                     next_tick = clock()
                 case Reset():
-                    run = await _start(ws, replace(run.config, seed=command.seed))
+                    run = await _start(
+                        ws, replace(run.config, seed=command.seed), speed
+                    )
                     next_tick = clock()
         except ValidationError as err:
             message = "; ".join(e["msg"] for e in err.errors())
@@ -134,10 +137,10 @@ async def _simulate(ws: WebSocket, inbox: asyncio.Queue[str]) -> None:
             await ws.send_json({"type": "error", "message": str(err)})
 
 
-async def _start(ws: WebSocket, config: Config) -> LiveRun:
+async def _start(ws: WebSocket, config: Config, speed: int) -> LiveRun:
     """Start a run and send warmup and baseline at once, without pacing."""
     run = LiveRun(config)
-    await ws.send_json({"type": "start", **run.describe()})
+    await ws.send_json({"type": "start", "speed": speed, **run.describe()})
     while run.warming_up:
         await _tick(ws, run)
     return run

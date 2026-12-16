@@ -138,7 +138,6 @@ export function Lab() {
       <Setup
         dialog={setup}
         settings={settings}
-        speed={state.speed}
         burst={burst}
         onBurstChange={setCustomBurst}
         send={send}

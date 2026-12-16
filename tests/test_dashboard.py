@@ -210,13 +210,17 @@ def test_websocket_reset_restarts_with_seed_and_keeps_controls(
     client: TestClient,
 ) -> None:
     with client.websocket_connect("/ws/live") as ws:
-        assert ws.receive_json()["type"] == "start"
+        start = ws.receive_json()
+        assert start["type"] == "start"
+        assert start["speed"] == 5
         ws.send_json({"type": "set_policy", "name": "retry_budget"})
+        ws.send_json({"type": "set_speed", "speed": 20})
         ws.send_json({"type": "reset", "seed": 7})
         while (message := ws.receive_json())["type"] != "start":
             pass
         assert message["seed"] == 7
         assert message["policy"] == "retry_budget"
+        assert message["speed"] == 20
         assert ws.receive_json()["t"] == 0
 
 

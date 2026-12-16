@@ -25,6 +25,7 @@ EXPERIMENTS.md, and DESIGN.md (once it exists).
 - Plot: .venv\Scripts\python.exe -m tippingpoint.plot results/x.json
 - Dashboard setup (once): .venv\Scripts\python.exe -m pip install -e . ; npm --prefix dashboard/web install
 - Dashboard (server + web): npm --prefix dashboard/web run dev, then open http://localhost:5173
+- Dashboard, production build (smooth, for demos): npm --prefix dashboard/web start, then open http://localhost:4173
 - Dashboard type check + build: npm --prefix dashboard/web run build
 
 ## Key results (for UI copy; source of truth is EXPERIMENTS.md)
