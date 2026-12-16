@@ -1,7 +1,8 @@
 import { type MouseEvent, useRef, useState } from "react";
 import { Icon } from "../Icon";
 import { Details } from "./Details";
-import { percent, POLICIES, TOGGLES } from "./labels";
+import { Hero } from "./Hero";
+import { POLICIES } from "./labels";
 import { Playback } from "./Playback";
 import { type Burst, Setup } from "./Setup";
 import { type Marker, type Period, TimeChart } from "./TimeChart";
@@ -14,7 +15,6 @@ import {
   useLiveRun,
 } from "./useLiveRun";
 import { usePlayback } from "./usePlayback";
-import { lastBurst, Verdict } from "./Verdict";
 import "./lab.css";
 
 export function Lab() {
@@ -23,20 +23,17 @@ export function Lab() {
   return (
     <div className="lab" onMouseDown={keepKeysGlobal}>
       <title>Lab · Tipping point</title>
+      <h1 className="visually-hidden">Lab</h1>
       {state.settings ? (
         <LiveLab state={state} settings={state.settings} send={send} view={view} />
       ) : (
-        <>
-          <div className="lab-main">
-            <h1 className="visually-hidden">Lab</h1>
-            <p role={state.connection === "lost" ? "alert" : undefined}>
-              {state.connection === "lost"
-                ? "No connection to the simulation. Reload the page to try again."
-                : "Connecting to the simulation"}
-            </p>
-          </div>
-          <div className="verdict" />
-        </>
+        <div className="hero">
+          <p role={state.connection === "lost" ? "alert" : undefined}>
+            {state.connection === "lost"
+              ? "No connection to the simulation. Reload the page to try again."
+              : "Connecting to the simulation"}
+          </p>
+        </div>
       )}
     </div>
   );
@@ -82,9 +79,34 @@ function LiveLab({ state, settings, send, view }: Props) {
 
   return (
     <>
-      <div className="lab-main">
-        <h1 className="visually-hidden">Lab</h1>
-        <p className="inputs">{inputs(settings, liveEvents)}</p>
+      <Hero
+        state={state}
+        settings={settings}
+        burst={burst}
+        tick={tick}
+        events={eventsIn(ticks.slice(0, tick.t + 1))}
+      >
+        <TimeChart
+          title={`Goodput: completed tasks per second, ${settings.rolling_window_s}\u00a0s average`}
+          summary={goodputSummary(tick, bursts.length, stuck.length)}
+          points={ticks.map((t) => ({
+            time: t.t,
+            value: t.goodput,
+            reference: t.baseline,
+            status: t.status,
+          }))}
+          viewedTime={viewIndex}
+          bursts={bursts}
+          stuck={stuck}
+          markers={markers}
+          referenceName="Baseline"
+          normal={liveTick.baseline}
+          format={(value) => `${value.toFixed(1)} tasks/s`}
+          onSeek={playback.seek}
+        />
+      </Hero>
+
+      <div className="control-row">
         <Playback
           state={state}
           settings={settings}
@@ -93,31 +115,8 @@ function LiveLab({ state, settings, send, view }: Props) {
           send={send}
           view={view}
         />
-        <div className="main-chart">
-          <TimeChart
-            title={`Goodput: completed tasks per second, ${settings.rolling_window_s} s average`}
-            summary={goodputSummary(tick, bursts.length, stuck.length)}
-            points={ticks.map((t) => ({
-              time: t.t,
-              value: t.goodput,
-              reference: t.baseline,
-              status: t.status,
-            }))}
-            viewedTime={viewIndex}
-            bursts={bursts}
-            stuck={stuck}
-            markers={markers}
-            referenceName="Baseline"
-            normal={liveTick.baseline}
-            format={(value) => `${value.toFixed(1)} tasks/s`}
-            onSeek={playback.seek}
-          />
-        </div>
-      </div>
-
-      <Verdict state={state} tick={tick} events={eventsIn(ticks.slice(0, tick.t + 1))}>
         <div className="controls">
-          <label htmlFor="policy">Retry policy</label>
+          <label className="visually-hidden" htmlFor="policy">Retry policy</label>
           <select
             id="policy"
             value={settings.policy}
@@ -145,9 +144,9 @@ function LiveLab({ state, settings, send, view }: Props) {
           >
             Setup
           </button>
-          {state.error && <p role="alert">{state.error}</p>}
         </div>
-      </Verdict>
+        {state.error && <p role="alert">{state.error}</p>}
+      </div>
 
       <div className="details">
         <button
@@ -180,21 +179,6 @@ function LiveLab({ state, settings, send, view }: Props) {
       />
     </>
   );
-}
-
-/** What the run is fed: policy, active toggles, last burst. */
-function inputs(settings: Settings, events: LiveEvent[]): string {
-  const effects = Object.keys(settings.toggles)
-    .filter((name) => settings.toggles[name])
-    .map((name) => TOGGLES[name].name);
-  const burst = lastBurst(events);
-  return [
-    POLICIES[settings.policy],
-    ...(effects.length > 0 ? effects : ["No sustaining effects"]),
-    burst
-      ? `Last burst: ${percent(burst.fraction)} capacity for ${burst.duration_s}\u00a0s`
-      : "No burst yet",
-  ].join(" · ");
 }
 
 function eventsIn(ticks: Tick[]): LiveEvent[] {

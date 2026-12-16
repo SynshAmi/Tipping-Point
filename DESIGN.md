@@ -6,7 +6,7 @@ Readable first, striking second. The design must never get in the way of underst
 1. **One thing per view.** Each screen has one headline, one number, one figure. Everything else is one click away.
 2. **Two disclosure levels, max.** Visible now, or behind one "Details" / "Setup" / "How we measured". Never deeper.
 3. **Whitespace over boxes.** Group with space and hairline rules, not cards.
-4. **Lemon means broken.** The accent appears only for failure: the stuck verdict column, burst bands, stuck hatching and load above capacity. Never on a button fill, a selection or decoration.
+4. **Lemon means broken.** The accent marks failure: the stuck status, burst bands, stuck hatching and load above capacity. The one exception is `Inject burst`, the button that causes it and the only filled lemon button. Never on a selection or decoration.
 5. **Specific over generic.** Real numbers from the engine, plain sentences, no marketing words.
 
 ## Color (locked)
@@ -14,21 +14,20 @@ Two strong bases + one pattern-breaking accent.
 
 | Token | Light | Dark | Use |
 |---|---|---|---|
-| `--glacier` | `#62A7EA` | `#62A7EA` | Verdict column, unless stuck |
-| `--bg` | `#62A7EA` glacier | `#0C1B48` navy | Nav only |
-| `--panel` | `#EAF3FC` | `#102457` | Reading surfaces, charts, controls |
+| `--bg` | `#62A7EA` glacier | `#0C1B48` navy | Nav and hero band |
+| `--panel` | `#EAF3FC` | `#102457` | Reading surfaces, controls, Details |
 | `--ink` | `#0C1B48` | `#CFE3F7` | Text |
 | `--strong` | `#0C1B48` navy | `#62A7EA` glacier | Chart line and cursor, main button, selected pill |
 | `--on-strong` | `#EAF3FC` | `#0C1B48` | Text on `--strong` |
-| `--ink-muted` | `#2E4475` | `#8DB3DE` | Secondary text, baselines. Only on `--panel` |
+| `--ink-muted` | `#2E4475` | `#8DB3DE` | Secondary text, load chart axis and capacity line. Only on `--panel` |
 | `--rule` | `#0C1B48` at 20% | `#CFE3F7` at 18% | Hairline dividers |
-| `--accent` | `#F2EA1E` lemon | `#F2EA1E` lemon | Failure only |
-| `--on-accent` | `#0C1B48` | `#0C1B48` | All text in the verdict column (glacier and lemon) |
+| `--accent` | `#F2EA1E` lemon | `#F2EA1E` lemon | Failure, and `Inject burst` |
+| `--on-accent` | `#0C1B48` | `#0C1B48` | Text on lemon |
 
 Rules:
-- **The verdict column flips.** Its background is the state, the same in both themes: glacier for READY, HEALTHY and DEGRADED, lemon for STUCK. Everything on it is navy.
-- **Inject burst** is the column inverted: a navy fill with text in the column color (glacier, or lemon when stuck). This is the only lemon text.
-- Lemon is never a thin line on the light panel. Lemon areas need no outline, because a label, the line or the word says the same thing.
+- **Status colors.** Light: the word is always navy, the bar is navy, or lemon when STUCK. Dark: the word and the bar are `--ink`, or lemon when STUCK. No colored block behind a word.
+- **Lemon on glacier needs a navy edge** (bar, burst band, hatching), because the two are only 2.0:1 apart. On navy it needs none.
+- Lemon is never a thin line or text in light mode.
 - `--ink-muted` only on `--panel`, never on `--bg`.
 - No pure black or white. No gradients, glows, shadows or glass.
 - Status is never color-only: the word (READY / HEALTHY / DEGRADED / STUCK) carries the meaning.
@@ -36,11 +35,11 @@ Rules:
 ## Typography
 | Role | Font | Size | Notes |
 |---|---|---|---|
-| Status word | Anton | 64–104px | Uppercase. One per page. Scales with its column. |
+| Status word | Anton | 64–160px | Uppercase. One per page. Scales with the window width and height, so the controls stay in view on a laptop. |
 | Section headline | Anton | 56–72px | Uppercase, short (≤ 5 words). |
-| Hero number | Anton | 48–64px | Max one per view. |
+| Hero number | Anton | 48–64px | Max one per view. Not used on the Lab. |
 | Body / UI | Archivo (normal width) | 16px / 1.6 | Sentence case. Tabular numbers. |
-| Inputs line | Archivo | 15px | Lab only: policy, active toggles, last burst. |
+| Context labels | Archivo Expanded (wdth 125) | 13px, weight 500, tracking 0.08em, uppercase | Lab hero only, `--ink`. |
 | Small | Archivo | 14px | Notes, secondary values. |
 | Label | Archivo Expanded (wdth 125) | 11–12px, tracking 0.16em, uppercase | Max ~3 per view. |
 
@@ -48,29 +47,26 @@ Rules:
 - Line length for prose: max ~65 characters.
 
 ## Spacing and grid
-- 8px base unit. Section padding 96–128px desktop, 48–64px mobile. The Lab is denser: 24px above the content, 48px below.
+- 8px base unit. Section padding 96–128px desktop, 48–64px mobile. The Lab is denser: 24px above the status word, 48px below Details.
 - Max width 1200px; prose blocks 640px.
 - Asymmetric layouts welcome (wide main column + narrow side column). No rows of equal cards.
 
 ## Pages
 
 ### 1. Lab (home)
-Two columns: a reading column on `--panel` and a verdict column in the state color.
+A full-width hero band on `--bg`, then the controls and Details on `--panel`. The verdict and its evidence are one composition.
 
-**Left (2/3):**
-1. Inputs line: current policy · active toggles · last burst. Read-only.
-2. Playback bar (below).
-3. Goodput chart, about 60% of the window height.
-4. **Details**.
+**Hero band:**
+1. Top left, the status word: `READY.` / `HEALTHY.` / `DEGRADED.` / `STUCK.`
+2. Top right, three context labels: policy, active toggles, burst settings. Read-only.
+3. Under the word, an 8px goodput bar and one line: "15.9 tasks/s · 98% of normal · burst ended 42 s ago". The last part appears after a burst. The bar, both numbers and the status rule use the same 30 s goodput (D33, D35). The bar stops at 100%.
+4. The goodput chart, as wide as the content, 40% of the window height, directly on the band.
 
-**Right (1/3), the verdict column:** full height, and its content stays in view while the page scrolls.
-1. Status word: `READY.` / `HEALTHY.` / `DEGRADED.` / `STUCK.`
-2. An 8px goodput bar (navy on navy at 15%), then "NN% of normal". The bar, the percentage and the status rule use the same 30 s goodput / baseline (D33). The bar stops at 100%.
-3. One hero number: 10 s goodput (tasks/s) with the baseline.
-4. One caption: "Burst ended 43 s ago".
-5. Divider, then policy select, `Inject burst` and **Setup**.
+**Control row:** playback, policy select, `Inject burst`, **Setup**. One line on a desktop; it wraps on narrower windows.
 
-**Playback bar.** First row: main button, step back, step forward, reset, clock, `Back to live`. Second row: step size (1 / 5 / 30 s) and speed (1× / 5× / 20×), the selected one as a filled pill.
+**Details** follows.
+
+**Playback:** main button, step back, step forward, reset, clock, step size (1 / 5 / 30 s) and speed (1× / 5× / 20×), the selected one as a filled pill. `Back to live` appears under the clock, so it never moves the row.
 
 | State | Main button | Meaning |
 |---|---|---|
@@ -81,14 +77,14 @@ Two columns: a reading column on `--panel` and a verdict column in the state col
 | Finished | Run again | 20:00, the run is over |
 
 - **Reset** goes to Ready from any state, with the same seed and the current settings. It never starts the run. Run again = Reset + Start.
-- **Step back** and a **click on a chart** move the cursor over recorded data; nothing is simulated again. Status, bar, number and Details show the values at the cursor.
+- **Step back** and a **click on a chart** move the cursor over recorded data; nothing is simulated again. Status, bar, numbers and Details show the values at the cursor.
 - **Step forward** moves the cursor toward live. At live it advances the simulation by exactly one step.
 - A step or a chart click pauses a running simulation first.
 - Inject burst, a policy change and a toggle return to live first, then apply. They also work while paused.
 - **Keys:** Space start/pause, ← / → step, R reset. Ignored while a field has focus or Setup is open.
 - The 120 s warmup is never shown. The visible clock starts at 00:00 after it.
 
-Behind **Details** (a disclosure with a chevron, below the chart): Rejected (429), Retry amplification, Wasted requests, Since burst ended, Research verdict (300 s), and the load chart. Labels only, values right-aligned.
+Behind **Details** (a disclosure with a chevron, below the controls): Rejected (429), Retry amplification, Wasted requests, Since burst ended, Research verdict (300 s), and the load chart. Labels only, values right-aligned.
 Behind **Setup** (side panel on desktop, bottom sheet on mobile): sustaining-effect toggles with a one-line note each, burst size and duration, seed, reset.
 
 Not on this page: an explanatory sentence, a link to How it works above the chart, policy notes, an event list.
@@ -115,22 +111,23 @@ Editorial reading page: the feedback loop diagram (agents → provider → 429 �
 ## Charts
 - Recharts for line/bar charts; custom SVG grid for heatmaps.
 - Max 2 series per chart plus baseline. Direct labels on lines; legends only if unavoidable.
-- Axis text Archivo 12px `--ink-muted`. Light gridlines or none.
+- Axis text Archivo 12px, `--ink` on the hero band and `--ink-muted` on `--panel`. Light gridlines or none.
 - Hover tooltips show exact values (on the goodput chart: time, goodput, status); nothing else on hover.
 
 Lab time charts:
 - The x axis starts at 00:00 with minute ticks, fewer when space is short. The y axis runs from 0 to 1.3× normal, and higher if the data needs it.
 - Only two horizontal lines: 0 and the dashed baseline (or capacity). No vertical gridlines.
-- Goodput line: `--strong`, 2.5px, with a thin panel-colored edge that keeps it readable on lemon. Load line: 1.5px, because it spikes every few seconds.
-- Burst = solid lemon band. Stuck period = diagonal lemon hatching. Only the first of each is labeled.
+- The dashed baseline in the hero is `--ink` at 65% in light and 50% in dark, the lightest that stays above 3:1.
+- Goodput line: `--strong`, 2.5px, with a thin background-colored edge that keeps it readable on lemon. Load line: 1.5px, because it spikes every few seconds.
+- Burst = solid lemon band. Stuck period = diagonal lemon hatching, 4px stripes in light and 2.5px in dark. Only the first of each is labeled.
 - Events sit on the top edge as a small tick with a short label ("Burst", "→ Retry budget", "Cooldown"). A label that would overlap the one before is left out.
 - Viewing the past draws a vertical `--strong` line at the cursor.
 - Load chart: the area above capacity is lemon, the requests the provider can't serve.
 
 ## Motion
 Only three motions, all meaningful:
-1. Status change: word crossfade and column color (≈200 ms).
-2. Goodput bar width (≈200 ms).
+1. Status change: word crossfade (≈200 ms).
+2. Goodput bar width and color (≈200 ms).
 3. Live chart drawing.
 No fade-in-on-scroll, no stagger, no pulsing badges. Respect `prefers-reduced-motion`.
 
@@ -152,7 +149,7 @@ Light and dark swap the two bases (glacier ↔ navy); lemon stays. The toggle si
 - Placeholder names or fake numbers
 
 ## Responsive
-- Up to 900px: single column. Inputs → playback → chart → verdict column → Details. Setup becomes a bottom sheet on phones; Details stays inline.
+- Up to 1000px: the context labels move under the goodput line. Order: hero → controls → Details. Setup becomes a bottom sheet on phones; Details stays inline.
 - The status word scales down but stays the largest text.
 
 ## Accessibility

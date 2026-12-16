@@ -8,17 +8,20 @@ export const POLICIES: Record<string, string> = {
   admission_control: "Admission control",
 };
 
-export const TOGGLES: Record<string, { name: string; note: string }> = {
+export const TOGGLES: Record<string, { name: string; short: string; note: string }> = {
   failed_costs_quota: {
     name: "Failed requests cost quota",
+    short: "Quota",
     note: "Rejected requests still count against the rate limit, as OpenAI documents.",
   },
   key_cooldown: {
     name: "Key cooldown",
+    short: "Cooldown",
     note: "If half of recent requests are rejected, the API key is locked for 15 s.",
   },
   context_inflation: {
     name: "Context growth",
+    short: "Context growth",
     note: "Each retry adds the error message to the prompt.",
   },
 };

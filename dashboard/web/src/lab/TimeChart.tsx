@@ -68,7 +68,7 @@ export function TimeChart(props: Props) {
 
   const endTime = Math.max(1, Math.ceil(last.time / SPAN_S)) * SPAN_S;
   const top = Math.max(HEADROOM * normal, ...points.map((point) => point.value));
-  const reference = { stroke: "var(--ink-muted)", strokeDasharray: "4 4", strokeWidth: 1.5 };
+  const reference = { stroke: "var(--chart-reference)", strokeDasharray: "4 4", strokeWidth: 1.5 };
   // Crisp, so that the covered lemon leaves no hairline at the edges.
   const fill = { stroke: "none", fillOpacity: 1, shapeRendering: "crispEdges" };
   // Recharts would draw a single point as a dot, and a ready chart is empty.
@@ -86,12 +86,13 @@ export function TimeChart(props: Props) {
             <defs>
               <pattern
                 id={`${id}-hatch`}
-                width="8"
-                height="8"
+                width="10"
+                height="10"
                 patternUnits="userSpaceOnUse"
                 patternTransform="rotate(45)"
               >
-                <rect width="2" height="8" fill="var(--accent)" />
+                <rect style={{ width: "var(--chart-hatch)" }} height="10" fill="var(--accent)" />
+                <path d="M4.5 0v10" stroke="var(--chart-edge)" />
               </pattern>
             </defs>
             {stuck.map(([start, end], i) => (
@@ -111,6 +112,7 @@ export function TimeChart(props: Props) {
                 x2={end}
                 fill="var(--accent)"
                 fillOpacity={1}
+                stroke="var(--chart-edge)"
               />
             ))}
             <XAxis
@@ -121,7 +123,7 @@ export function TimeChart(props: Props) {
               interval="equidistantPreserveStart"
               minTickGap={16}
               tickFormatter={clock}
-              stroke="var(--ink-muted)"
+              stroke="var(--chart-text)"
             />
             <YAxis
               domain={[0, top]}
@@ -158,9 +160,9 @@ export function TimeChart(props: Props) {
               stroke="none"
               label={{ value: referenceName, position: "right" }}
             />
-            {/* An edge in the panel color keeps the line readable on the lemon bands. */}
+            {/* An edge in the background color keeps the line readable on the lemon bands. */}
             {started && !props.shadeAbove && (
-              <Line {...still} dataKey="value" stroke="var(--panel)" strokeWidth={6} />
+              <Line {...still} dataKey="value" stroke="var(--chart-bg)" strokeWidth={6} />
             )}
             {started && (
               <Line
@@ -168,7 +170,7 @@ export function TimeChart(props: Props) {
                 dataKey="value"
                 stroke="var(--strong)"
                 strokeWidth={props.shadeAbove ? 1.5 : 2.5}
-                activeDot={{ r: 4, fill: "var(--strong)", stroke: "var(--panel)" }}
+                activeDot={{ r: 4, fill: "var(--strong)", stroke: "var(--chart-bg)" }}
               />
             )}
             {props.viewedTime !== null && (
@@ -178,7 +180,7 @@ export function TimeChart(props: Props) {
             <ClickTarget onSeek={props.onSeek} />
             <Tooltip
               isAnimationActive={false}
-              cursor={{ stroke: "var(--ink-muted)" }}
+              cursor={{ stroke: "var(--chart-text)" }}
               content={({ active, payload }) => {
                 const point = payload?.[0]?.payload as Point | undefined;
                 if (!active || !point) return null;

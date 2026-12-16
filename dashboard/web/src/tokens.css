@@ -1,18 +1,17 @@
 /* Values from DESIGN.md. */
 :root {
   /* The same in both themes. */
-  --glacier: #62a7ea;
   --accent: #f2ea1e;
   --on-accent: #0c1b48;
 
   --font-display: "Anton", sans-serif;
   --font-body: "Archivo", sans-serif;
 
-  --text-status: clamp(64px, 25cqi, 104px);
+  --text-status: clamp(64px, min(19vw, 18vh), 160px);
   --text-section: clamp(56px, 6vw, 72px);
   --text-number: clamp(48px, 5vw, 64px);
   --text-body: 16px;
-  --text-inputs: 15px;
+  --text-context: 13px;
   --text-small: 14px;
   --text-label: 12px;
 

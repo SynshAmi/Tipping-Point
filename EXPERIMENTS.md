@@ -139,7 +139,7 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | `backoff_jitter` | 0/5 | - | 0.00 |
 
 - Why admission control fails: it lowers the average load enough, but not the peaks. It sends 73-75 requests/s against a capacity of 100/s, yet 32-33% of seconds are over capacity. Rejections repeat every 6 s (autocorrelation 0.92-0.95), because rejected calls all wait the same 5 s `Retry-After` and come back together. Each wave empties the 1 s bucket and its rejected requests push the quota into debt; between waves quota goes unused. Admission control sheds on the 10 s average 429 rate (0.48-0.49) and only turns away new tasks, not retries already in flight, so it settles at about half the tasks shed (0.47-0.49) and 0.46-0.50 of baseline goodput.
-- Conclusion: Prevention and rescue differ: admission control prevents collapse (E4) but cannot rescue a stuck system (E4b); retry budget does both. `retry_budget`, `no_retry` and `circuit_breaker` rescue 5/5 stuck runs; `admission_control` and `backoff_jitter` rescue 0/5. E4 had all toggles on and the policy in place from the start, so the two are not directly comparable.
+- Conclusion: Prevention and rescue differ: admission control prevents collapse (E4) but cannot rescue a stuck system with a fixed 5 s `Retry-After` (E4b; see E4c for jitter); retry budget does both. `retry_budget`, `no_retry` and `circuit_breaker` rescue 5/5 stuck runs; `admission_control` and `backoff_jitter` rescue 0/5. E4 had all toggles on and the policy in place from the start, so the two are not directly comparable.
 
 ### E4c — Admission control rescue with Retry-After jitter
 - Date: 2026-12-16

@@ -150,6 +150,7 @@ Format: decision · why · rejected alternatives.
 
 ### D32 — Lab layout: chart left, verdict right
 - **Partly superseded by D34:** playback, glacier only in the nav, the light status panel, the context sentence and the policy notes.
+- **Layout superseded by D35.**
 - **Why:** review feedback. The full-width glacier band pushed the chart down, and the lemon block behind STUCK gave each status a different shape. Replaces the spacing part of D30; its time axis and reset rules stay.
 - **Layout:** two columns above 900 px. Context, inputs line, playback bar, chart and Details on the left; status, number, policy and Inject burst on the right. Glacier is used for the nav only.
 - **Status:** word, goodput bar and "NN% of normal" in every state. On the light panel the word stays navy, because lemon text there is unreadable. The bar has a thin outline for the same reason.
@@ -159,6 +160,7 @@ Format: decision · why · rejected alternatives.
 - **Rejected:** simulating again from an earlier time (slow, and a policy change during the run would have to be replayed too).
 
 ### D33 — One goodput ratio for the live status
+- **Extended by D35:** the tasks/s number next to the status now uses the 30 s window too. The chart stays at 10 s.
 - **Why:** the bar showed 10 s goodput while the status looked back 30 s, so the word and the number next to it could disagree.
 - **Rule:** the bar, "NN% of normal" and the status all use `goodput_ratio`: goodput over the last 30 s / baseline. The hero number and the chart stay at 10 s, the window of the research metrics.
 - **READY** at 00:00, **HEALTHY** until the first burst. Without a burst the ratio never fell below 84% (7 policies, 8 toggle combinations, 1200 s each), so this never hides a failure.
@@ -168,6 +170,7 @@ Format: decision · why · rejected alternatives.
 - **Effect on D31:** the default burst still reaches STUCK 30 s after it ends, about 8 s at 5×.
 
 ### D34 — Playback state machine and verdict column
+- **Partly superseded by D35:** the verdict column, the two-row playback bar and no lemon on buttons. The state machine is unchanged.
 - **Why:** review feedback. A reset played by itself, the clock started at 02:00, and the status was easy to miss. Replaces the playback and status parts of D32 and the reset rule of D30.
 - **States:** the server owns ready, running, paused and finished, and creates no ticks outside running except for an explicit step. Viewing the past is only a cursor in the browser, because the server never needs to know about it.
 - **Messages:** `play`, `pause` and `step {1, 5, 30}` replace `set_paused`. The server reports each change as `state`. `reset` always ends in ready.
@@ -177,3 +180,14 @@ Format: decision · why · rejected alternatives.
 - **Verdict column:** the background is the state in both themes, so the status reads from across a room. Lemon left the buttons to keep one meaning.
 - **Playback bar in two rows:** in one row, "Back to live" wrapped the bar and moved the chart under the pointer that had just clicked it.
 - **Rejected:** simulating the past again (see D32); a playback state in the browser only (it could disagree with the server).
+
+### D35 — Hero band with the chart inside
+- **Why:** 6.3c split layout reverted: it weakened the poster composition; chart moved into the hero instead. The status and the line that proves it now read as one picture.
+- **Layout:** full-width hero band (status word, context labels, goodput bar and line, goodput chart), then one control row and Details on the panel. Playback behavior and code are unchanged.
+- **One window per line:** "15.9 tasks/s · 98% of normal" uses the 30 s goodput for both numbers. With 10 s for the first, the two could disagree next to each other. The chart stays at 10 s, as its title says.
+- **Status colors:** light keeps the word navy, because lemon on glacier is 2.0:1. Dark turns the word lemon (13.1:1).
+- **Contrast on glacier:** lemon shapes get a navy edge (6.5:1). The baseline is ink at 65%, because 50% is 2.5:1; dark keeps 50% (4.1:1).
+- **Lemon button:** `Inject burst` is filled lemon again, the only one. It causes the failure that lemon stands for.
+- **Back to live** sits under the clock, so showing it does not move the chart or the row.
+- **Status word size** is also limited by the window height, so the control row is visible at 1366 × 768.
+- **Rejected:** the split layout with a verdict column (6.3b, 6.3c).

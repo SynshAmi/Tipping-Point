@@ -1,27 +1,120 @@
-/* A container, so the left edge can line up with the nav at any width. */
-.lab {
-  display: grid;
-  flex: 1;
-  grid-template-columns: minmax(0, 2fr) minmax(320px, 1fr);
-  grid-template-rows: auto 1fr;
-  container-type: inline-size;
-}
-
-.lab-main,
+/* The bands are full width; their content lines up with the nav. */
+.hero,
+.control-row,
 .details {
-  grid-column: 1;
-  padding: 0 calc(var(--space) * 4) 0
-    max(var(--space) * 3, (100cqi - var(--page-width)) / 2);
+  --side: max(var(--space) * 3, (100% - var(--page-width)) / 2);
+  padding-inline: var(--side);
 }
 
-.lab-main {
-  padding-top: calc(var(--space) * 3);
+/* Hero: the verdict and its evidence, on one band. */
+
+.hero {
+  --chart-bg: var(--bg);
+  --chart-text: var(--ink);
+  --chart-reference: rgb(12 27 72 / 65%);
+  /* Lemon is too close to glacier to stand on its own. */
+  --chart-edge: var(--ink);
+  --chart-hatch: 4px;
+  padding-block: calc(var(--space) * 3) calc(var(--space) * 2);
+  background: var(--bg);
 }
 
-.inputs {
+:root[data-theme="dark"] .hero {
+  --chart-reference: rgb(207 227 247 / 50%);
+  --chart-edge: transparent;
+  --chart-hatch: 2.5px;
+}
+
+.hero-head {
+  display: flex;
+  justify-content: space-between;
+  gap: calc(var(--space) * 2) calc(var(--space) * 4);
+  margin-bottom: calc(var(--space) * 3);
+}
+
+.status {
+  display: grid;
   margin: 0;
-  color: var(--ink-muted);
-  font-size: var(--text-inputs);
+  font: 400 var(--text-status) / 1.1 var(--font-display);
+  text-transform: uppercase;
+}
+
+.status span {
+  grid-area: 1 / 1;
+  visibility: hidden;
+  opacity: 0;
+  transition:
+    opacity 200ms ease-out,
+    visibility 200ms;
+}
+
+.status span[data-shown="true"] {
+  visibility: visible;
+  opacity: 1;
+}
+
+/* On glacier the word stays navy and only the bar turns lemon. */
+:root[data-theme="dark"] .status [data-word="stuck"] {
+  color: var(--accent);
+}
+
+.goodput-bar {
+  width: 240px;
+  height: 8px;
+  margin-top: var(--space);
+  outline: 1px solid var(--ink);
+}
+
+.goodput-bar div {
+  height: 100%;
+  background: var(--ink);
+  transform-origin: left;
+  transition:
+    transform 200ms ease-out,
+    background-color 200ms ease-out;
+}
+
+.hero[data-status="stuck"] .goodput-bar div {
+  background: var(--accent);
+}
+
+.readout {
+  margin: var(--space) 0 0;
+}
+
+.context {
+  margin: calc(var(--space) * 2) 0 0;
+  padding: 0;
+  font-size: var(--text-context);
+  font-weight: 500;
+  font-stretch: 125%;
+  letter-spacing: 0.08em;
+  text-transform: uppercase;
+  list-style: none;
+}
+
+.context li {
+  padding: var(--space) 0;
+}
+
+.context li + li {
+  border-top: 1px solid var(--rule);
+}
+
+/* Control row */
+
+.control-row {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  justify-content: space-between;
+  gap: var(--space) calc(var(--space) * 2);
+  padding-block: calc(var(--space) * 2) var(--space);
+}
+
+.control-row > [role="alert"] {
+  flex-basis: 100%;
+  margin: 0;
 }
 
 /* Playback */
@@ -36,17 +129,9 @@
 }
 
 .playback,
-.transport,
 .choices {
   flex-wrap: wrap;
-  gap: 0 calc(var(--space) * 2);
-}
-
-/* Two rows, so "Back to live" never moves the chart that was clicked. */
-.playback {
-  flex-direction: column;
-  align-items: flex-start;
-  margin: calc(var(--space) * 1.5) 0 calc(var(--space) * 2);
+  gap: 0 calc(var(--space) * 3);
 }
 
 /* Wide enough for every label. */
@@ -97,8 +182,33 @@
   background: none;
 }
 
+/* "Back to live" goes under the clock, so it never widens the row. */
+.transport {
+  display: grid;
+  grid-template-columns: auto auto;
+  grid-template-rows: 24px 24px;
+  column-gap: calc(var(--space) * 2);
+  height: 48px;
+}
+
+.playback-buttons {
+  grid-row: 1 / -1;
+}
+
 .elapsed {
-  margin: var(--space) 0;
+  grid-row: 1 / -1;
+  align-self: center;
+  margin: 0;
+  white-space: nowrap;
+}
+
+.elapsed:not(:last-child) {
+  grid-row: 1;
+}
+
+.playback .text-button {
+  min-height: 24px;
+  line-height: 24px;
 }
 
 .choice {
@@ -138,89 +248,7 @@
   font-weight: 600;
 }
 
-/* Verdict: one block whose color is the state, the same in both themes. */
-
-.verdict {
-  --state: var(--glacier);
-  grid-row: 1 / -1;
-  grid-column: 2;
-  background: var(--state);
-  color: var(--on-accent);
-  color-scheme: light;
-  transition: background-color 200ms ease-out;
-}
-
-.verdict[data-status="stuck"] {
-  --state: var(--accent);
-}
-
-.verdict :focus-visible {
-  outline-color: var(--on-accent);
-}
-
-.verdict-content {
-  position: sticky;
-  top: 0;
-  max-width: 480px;
-  padding: calc(var(--space) * 3) calc(var(--space) * 5);
-}
-
-.verdict-readout {
-  container-type: inline-size;
-}
-
-.status {
-  display: grid;
-  margin: 0;
-  font: 400 var(--text-status) / 1.1 var(--font-display);
-  text-transform: uppercase;
-}
-
-.status span {
-  grid-area: 1 / 1;
-  visibility: hidden;
-  opacity: 0;
-  transition:
-    opacity 200ms ease-out,
-    visibility 200ms;
-}
-
-.status span[data-shown="true"] {
-  visibility: visible;
-  opacity: 1;
-}
-
-.goodput-bar {
-  height: 8px;
-  margin-top: var(--space);
-  background: rgb(12 27 72 / 15%);
-}
-
-.goodput-bar div {
-  height: 100%;
-  background: var(--on-accent);
-  transform-origin: left;
-  transition: transform 200ms ease-out;
-}
-
-.bar-caption {
-  margin: calc(var(--space) / 2) 0 0;
-}
-
-.caption {
-  margin: 0;
-}
-
-/* Number and charts */
-
-.hero-number {
-  margin: calc(var(--space) * 2) 0 0;
-}
-
-.hero-number strong {
-  display: block;
-  font: 400 var(--text-number) / 1.2 var(--font-display);
-}
+/* Charts */
 
 .chart {
   margin: 0;
@@ -235,27 +263,27 @@
   cursor: pointer;
 }
 
-.main-chart .chart-plot {
-  height: clamp(280px, 60vh, 640px);
+.hero .chart-plot {
+  height: clamp(240px, 40vh, 480px);
 }
 
 .chart-axis-title {
   margin: 0;
   padding-left: 40px;
-  color: var(--ink-muted);
+  color: var(--chart-text);
   font-size: var(--text-label);
 }
 
 .chart text,
 .chart tspan {
-  fill: var(--ink-muted);
+  fill: var(--chart-text);
   font-size: var(--text-label);
 }
 
 /* Keeps a label readable on top of the hatching. */
 .chart .band-label {
   fill: var(--ink);
-  stroke: var(--panel);
+  stroke: var(--chart-bg);
   stroke-width: 4px;
   paint-order: stroke;
 }
@@ -275,14 +303,11 @@
 
 .controls {
   display: flex;
-  flex-direction: column;
-  gap: var(--space);
-  margin-top: calc(var(--space) * 3);
-  padding-top: calc(var(--space) * 3);
-  border-top: 1px solid rgb(12 27 72 / 30%);
+  flex-wrap: wrap;
+  align-items: center;
+  gap: var(--space) calc(var(--space) * 2);
 }
 
-.controls label,
 .reset > label {
   font-weight: 600;
 }
@@ -314,24 +339,10 @@
   font-weight: 600;
 }
 
-.controls select,
 .inject {
   border-color: var(--on-accent);
-}
-
-.controls select {
-  background: transparent;
+  background: var(--accent);
   color: var(--on-accent);
-}
-
-.controls option {
-  background: var(--glacier);
-}
-
-.inject {
-  background: var(--on-accent);
-  color: var(--state);
-  transition: color 200ms ease-out;
 }
 
 .inject:hover,
@@ -341,8 +352,9 @@
 }
 
 .inject[aria-disabled="true"] {
+  border-color: var(--rule);
   background: none;
-  color: var(--on-accent);
+  color: var(--ink-muted);
   text-decoration: none;
   cursor: default;
 }
@@ -358,10 +370,6 @@
   text-underline-offset: 4px;
 }
 
-.playback .text-button {
-  align-self: center;
-}
-
 .text-button:hover {
   text-decoration-thickness: 2px;
 }
@@ -375,6 +383,9 @@
 /* Details */
 
 .details {
+  --chart-bg: var(--panel);
+  --chart-text: var(--ink-muted);
+  --chart-reference: var(--ink-muted);
   padding-bottom: calc(var(--space) * 6);
 }
 
@@ -519,47 +530,60 @@
   padding: 0 calc(var(--space) * 3);
 }
 
-@media (max-width: 1100px) {
-  .verdict-content {
-    padding-inline: calc(var(--space) * 3);
-  }
-}
-
-@media (max-width: 900px) {
-  .lab {
-    grid-template-columns: minmax(0, 1fr);
-    grid-template-rows: none;
+@media (max-width: 1000px) {
+  .hero-head {
+    flex-direction: column;
   }
 
-  .lab-main,
-  .details {
-    padding-right: calc(var(--space) * 3);
+  .context {
+    display: flex;
+    flex-wrap: wrap;
+    gap: calc(var(--space) / 2) calc(var(--space) * 3);
+    margin-top: 0;
   }
 
-  .verdict {
-    grid-row: auto;
-    grid-column: 1;
-    margin-top: calc(var(--space) * 2);
+  .context li {
+    padding: 0;
   }
 
-  .verdict-content {
-    position: static;
-    max-width: none;
-  }
-
-  .main-chart .chart-plot {
-    height: 400px;
+  .context li + li {
+    border-top: 0;
   }
 }
 
 @media (max-width: 640px) {
-  .playback-buttons {
-    width: 100%;
+  /* Room for the burst note, so it does not move the chart. */
+  .readout {
+    min-height: 2lh;
   }
 
   .chart-plot,
-  .main-chart .chart-plot {
+  .hero .chart-plot {
     height: 240px;
+  }
+
+  .transport {
+    grid-template-rows: 48px 48px;
+    justify-content: start;
+    height: auto;
+  }
+
+  .playback-buttons {
+    grid-row: 1;
+    grid-column: 1 / -1;
+  }
+
+  .elapsed,
+  .elapsed:not(:last-child) {
+    grid-row: 2;
+  }
+
+  .playback .text-button {
+    min-height: 48px;
+  }
+
+  .controls select {
+    flex-basis: 100%;
   }
 
   .setup {
@@ -573,8 +597,6 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .verdict,
-  .inject,
   .status span,
   .goodput-bar div {
     transition: none;
