@@ -72,6 +72,7 @@ function LiveLab({ state, settings, send, view }: Props) {
   const bursts = burstPeriods(events, tick.t);
   const stuck = stuckPeriods(seen);
   const markers = eventMarkers(events);
+  const stuckMarkers = stuck.slice(0, 1).map(([time]) => ({ time, label: "Stuck" }));
   const burstActive =
     liveTick.seconds_since_burst_end === null &&
     eventsIn(ticks).some((event) => event.type === "burst_start");
@@ -102,7 +103,7 @@ function LiveLab({ state, settings, send, view }: Props) {
           viewedTime={viewIndex}
           bursts={bursts}
           stuck={stuck}
-          markers={markers}
+          markers={[...markers, ...stuckMarkers].sort((a, b) => a.time - b.time)}
           referenceName="Baseline"
           normal={liveTick.baseline}
           format={(value) => `${value.toFixed(1)} tasks/s`}

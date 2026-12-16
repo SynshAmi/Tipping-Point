@@ -25,9 +25,10 @@ Two strong bases + one pattern-breaking accent.
 | `--on-accent` | `#0C1B48` | `#0C1B48` | Text on lemon |
 
 Rules:
-- **Status colors.** Light: the word is always navy, the bar is navy, or lemon when STUCK. Dark: the word and the bar are `--ink`, or lemon when STUCK. No colored block behind a word.
-- **Lemon on glacier needs a navy edge** (bar, burst band, hatching), because the two are only 2.0:1 apart. On navy it needs none.
-- Lemon is never a thin line or text in light mode.
+- **Status colors.** In both themes the word and the bar are `--ink`, and plain lemon when STUCK. No outline, shadow or block. On glacier that is only 2.0:1, accepted for a word this large; the line below it says the same in navy text.
+- The empty part of the goodput bar is `--ink` at 15%, without an outline.
+- **The burst band on glacier has a navy edge**, because the two are only 2.0:1 apart. On navy it needs none.
+- Lemon is never text in light mode, except STUCK, and never a thin line, except the stuck hatching.
 - `--ink-muted` only on `--panel`, never on `--bg`.
 - No pure black or white. No gradients, glows, shadows or glass.
 - Status is never color-only: the word (READY / HEALTHY / DEGRADED / STUCK) carries the meaning.
@@ -118,8 +119,8 @@ Lab time charts:
 - Only two horizontal lines: 0 and the dashed baseline (or capacity). No vertical gridlines.
 - The dashed baseline in the hero is `--ink` at 65% in light and 50% in dark, the lightest that stays above 3:1.
 - Goodput line: `--strong`, 2.5px, with a thin background-colored edge that keeps it readable on lemon. Load line: 1.5px, because it spikes every few seconds.
-- Burst = solid lemon band. Stuck period = diagonal lemon hatching, 4px stripes in light and 2.5px in dark. Only the first of each is labeled.
-- Events sit on the top edge as a small tick with a short label ("Burst", "→ Retry budget", "Cooldown"). A label that would overlap the one before is left out.
+- Burst = solid lemon band. Stuck period = a solid 3px lemon strip along the top edge, over thin diagonal lemon hatching: 1px lines, 8px apart, at 35% in light and 25% in dark. No edges. The goodput line is always on top.
+- Events sit on the top edge as a small tick with a short label ("Burst", "Stuck", "→ Retry budget", "Cooldown"), never inside a band. Only the first burst, stuck period and cooldown are labeled. A label that would overlap the one before is left out.
 - Nothing is drawn past the clock: lines, bands and markers all end there. Viewing the past also draws a vertical `--strong` line at the cursor.
 - Load chart: the area above capacity is lemon, the requests the provider can't serve.
 

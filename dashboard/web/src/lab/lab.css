@@ -14,7 +14,7 @@
   --chart-reference: rgb(12 27 72 / 65%);
   /* Lemon is too close to glacier to stand on its own. */
   --chart-edge: var(--ink);
-  --chart-hatch: 4px;
+  --chart-hatch: 35%;
   padding-block: calc(var(--space) * 3) calc(var(--space) * 2);
   background: var(--bg);
 }
@@ -22,7 +22,7 @@
 :root[data-theme="dark"] .hero {
   --chart-reference: rgb(207 227 247 / 50%);
   --chart-edge: transparent;
-  --chart-hatch: 2.5px;
+  --chart-hatch: 25%;
 }
 
 .hero-head {
@@ -53,8 +53,7 @@
   opacity: 1;
 }
 
-/* On glacier the word stays navy and only the bar turns lemon. */
-:root[data-theme="dark"] .status [data-word="stuck"] {
+.status [data-word="stuck"] {
   color: var(--accent);
 }
 
@@ -62,7 +61,7 @@
   width: 240px;
   height: 8px;
   margin-top: var(--space);
-  outline: 1px solid var(--ink);
+  background: color-mix(in srgb, var(--ink) 15%, transparent);
 }
 
 .goodput-bar div {
@@ -308,12 +307,9 @@
   font-size: var(--text-label);
 }
 
-/* Keeps a label readable on top of the hatching. */
-.chart .band-label {
-  fill: var(--ink);
-  stroke: var(--chart-bg);
-  stroke-width: 4px;
-  paint-order: stroke;
+.hatch-line {
+  stroke: var(--accent);
+  stroke-opacity: var(--chart-hatch);
 }
 
 .chart .marker-label {

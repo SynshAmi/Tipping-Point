@@ -5,6 +5,7 @@ import {
   Line,
   ReferenceArea,
   ReferenceLine,
+  type RectangleProps,
   ResponsiveContainer,
   Tooltip,
   usePlotArea,
@@ -22,8 +23,8 @@ const TICK_S = 60;
 /** The value axis ends this far above normal, which leaves room for the labels. */
 const HEADROOM = 1.3;
 const MARGIN = { top: 28, right: 64, bottom: 0, left: 0 };
-/** A generous character width at 12px, to keep marker labels apart. */
-const LABEL_CHAR_PX = 7;
+/** An average character width at 12px plus a gap, to keep marker labels apart. */
+const LABEL_CHAR_PX = 6.5;
 
 export interface Point {
   /** Simulated seconds. */
@@ -92,24 +93,20 @@ export function TimeChart(props: Props) {
             <defs>
               <pattern
                 id={`${id}-hatch`}
-                width="10"
-                height="10"
+                width="8"
+                height="8"
                 patternUnits="userSpaceOnUse"
                 patternTransform="rotate(45)"
               >
-                <rect style={{ width: "var(--chart-hatch)" }} height="10" fill="var(--accent)" />
-                <path d="M4.5 0v10" stroke="var(--chart-edge)" />
+                <path className="hatch-line" d="M4 0v8" />
               </pattern>
             </defs>
-            {stuck.map(([start, end], i) => (
+            {stuck.map(([start, end]) => (
               <ReferenceArea
                 key={`stuck-${start}`}
-                className="stuck-band"
                 x1={start}
                 x2={end}
-                fill={`url(#${id}-hatch)`}
-                fillOpacity={1}
-                label={i === 0 ? <StuckLabel /> : undefined}
+                shape={<StuckBand hatch={`url(#${id}-hatch)`} />}
               />
             ))}
             {bursts.map(([start, end]) => (
@@ -258,12 +255,12 @@ function Markers({ markers }: { markers: Marker[] }) {
   });
 }
 
-/** `viewBox` is filled in by Recharts. */
-function StuckLabel({ viewBox }: { viewBox?: { x: number; y: number } }) {
-  if (!viewBox) return null;
+/** Hatching with a solid strip along the top. The place and size come from Recharts. */
+function StuckBand({ hatch, x, y, width, height }: RectangleProps & { hatch: string }) {
   return (
-    <text className="band-label" x={viewBox.x + 8} y={viewBox.y + 18}>
-      Stuck
-    </text>
+    <g className="stuck-band">
+      <rect {...{ x, y, width, height }} fill={hatch} />
+      <rect {...{ x, y, width }} height={3} fill="var(--accent)" />
+    </g>
   );
 }

@@ -185,8 +185,8 @@ Format: decision · why · rejected alternatives.
 - **Why:** 6.3c split layout reverted: it weakened the poster composition; chart moved into the hero instead. The status and the line that proves it now read as one picture.
 - **Layout:** full-width hero band (status word, context labels, goodput bar and line, goodput chart), then one control row and Details on the panel. Playback behavior and code are unchanged.
 - **One window per line:** "15.9 tasks/s · 98% of normal" uses the 30 s goodput for both numbers. With 10 s for the first, the two could disagree next to each other. The chart stays at 10 s, as its title says.
-- **Status colors:** light keeps the word navy, because lemon on glacier is 2.0:1. Dark turns the word lemon (13.1:1).
-- **Contrast on glacier:** lemon shapes get a navy edge (6.5:1). The baseline is ink at 65%, because 50% is 2.5:1; dark keeps 50% (4.1:1).
+- **Status colors** (light superseded by D36): light keeps the word navy, because lemon on glacier is 2.0:1. Dark turns the word lemon (13.1:1).
+- **Contrast on glacier** (bar and hatching superseded by D36): lemon shapes get a navy edge (6.5:1). The baseline is ink at 65%, because 50% is 2.5:1; dark keeps 50% (4.1:1).
 - **Lemon button:** `Inject burst` is filled lemon again, the only one. It causes the failure that lemon stands for.
 - **Back to live** sits under the clock, so showing it does not move the chart or the row.
 - **Status word size** is also limited by the window height, so the control row is visible at 1366 × 768.
@@ -202,3 +202,5 @@ Format: decision · why · rejected alternatives.
 - **Still local:** the viewing cursor and the selected step size. The server has no use for them.
 - **End-to-end tests:** Playwright against the production preview, because these bugs only show with both sides running. New dev dependency `@playwright/test`.
 - **Rejected:** cancelling a second that is being simulated (the engine has no safe point inside one, and the longest takes about 0.3 s); a faint line for the data after the cursor (it would again show more than the clock).
+- **STUCK is lemon in both themes** (replaces the navy word of D35): the same color means the same thing everywhere. On glacier it is 2.0:1, below the 3:1 for large text. Accepted, because the line below gives the numbers in navy and the chart labels the stuck period.
+- **Quieter hatching:** the stuck period covers most of the chart after a failure, so heavy stripes competed with the line. A strip along the top now marks its length, and a thin hatch its area.

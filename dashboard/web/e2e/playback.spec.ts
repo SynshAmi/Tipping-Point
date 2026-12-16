@@ -46,7 +46,7 @@ async function drawnUntil(page: Page) {
     const pxPerSecond = (box.x + box.width / 2 - plot.x) / (lastM * 60 + lastS);
     const drawn = [
       ...document.querySelectorAll(
-        ".hero .stuck-band path, .hero .burst-band path, .hero .recharts-line-curve, .hero .marker",
+        ".hero .stuck-band rect, .hero .burst-band path, .hero .recharts-line-curve, .hero .marker",
       ),
     ].map((el) => {
       const { right } = el.getBoundingClientRect();
