@@ -1,5 +1,6 @@
 """Simulation runner wiring config, provider, policy, agents, and metrics."""
 
+from collections.abc import Generator
 from dataclasses import replace
 from typing import Any
 
@@ -53,6 +54,14 @@ class Simulation:
                 self.metrics,
             )
         )
+        if self.config.policy_switch_at is not None:
+            self._env.process(self._switch_policy(*self.config.policy_switch_at))
+
+    def _switch_policy(
+        self, time_s: float, name: str
+    ) -> Generator[simpy.Event, None, None]:
+        yield self._env.timeout(time_s)
+        self.set_policy(name)
 
     def _make_policy(self, name: str) -> Policy:
         rng = self._streams.get(name, self._streams["backoff_jitter"])

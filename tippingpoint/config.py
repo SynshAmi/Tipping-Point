@@ -53,6 +53,8 @@ class Config:
     # Policy & determinism
     policy: str = "sdk_default"
     max_retries: int = 2
+    # (time in s, new policy): change the policy mid-run. None = never.
+    policy_switch_at: tuple[float, str] | None = None
     seed: int = 42
 
     def __post_init__(self) -> None:

@@ -75,7 +75,7 @@ export interface LiveState {
   mode: Mode;
   /** ticks[i] is the state at i seconds, so an index is also a time. */
   ticks: Tick[];
-  /** The past tick on screen, only while paused; null follows the live edge. */
+  /** The past tick on screen, only while paused or finished; null follows the live edge. */
   viewIndex: number | null;
   /** True from the click until the burst starts or the server rejects it. */
   burstPending: boolean;
@@ -111,7 +111,7 @@ function reduce(state: LiveState, action: Action): LiveState {
         burstPending: state.burstPending || action.command.type === "inject_burst",
       };
     case "viewed":
-      return state.mode === "paused" ? { ...state, viewIndex: action.index } : state;
+      return standsStill(state.mode) ? { ...state, viewIndex: action.index } : state;
     case "lost":
       return { ...state, connection: "lost" };
   }
@@ -148,10 +148,15 @@ function receive(state: LiveState, messages: ServerMessage[]): LiveState {
         break;
     }
   }
-  if (next.mode !== "paused" || messages.some((m) => m.type === "start")) {
+  if (!standsStill(next.mode) || messages.some((m) => m.type === "start")) {
     next.viewIndex = null;
   }
   return next;
+}
+
+/** The modes in which the past can be viewed. */
+export function standsStill(mode: Mode): boolean {
+  return mode === "paused" || mode === "finished";
 }
 
 /** Connect to the live simulation; one run per page visit. */

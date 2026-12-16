@@ -51,10 +51,9 @@ def run_rescue(
         seed=seed,
     )
     switch_s = int(cfg.burst_start_s + cfg.burst_duration_s) + SWITCH_AFTER_BURST_END_S
+    cfg.policy_switch_at = (switch_s, policy)
     end_s = switch_s + RESCUE_WINDOW_S
     sim = Simulation(cfg)
-    sim.run_until(switch_s)
-    sim.set_policy(policy)
     sim.run_until(end_s)
     result = sim.result()
     series = result["series"]

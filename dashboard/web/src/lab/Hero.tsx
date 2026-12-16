@@ -68,7 +68,7 @@ function burstNote(state: LiveState, tick: Tick, events: LiveEvent[]): string | 
   if (state.burstPending && state.mode !== "running") {
     return `burst starts when you press ${state.mode === "ready" ? "Start" : "Resume"}`;
   }
-  if (state.mode === "finished") return "run ended";
+  if (state.mode === "finished" && state.viewIndex === null) return "run ended";
 
   if (!events.some((event) => event.type === "burst_start")) return null;
   if (tick.seconds_since_burst_end === null) return "burst in progress";

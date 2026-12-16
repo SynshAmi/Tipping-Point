@@ -207,7 +207,20 @@ test("Run again starts over at the end", async ({ page }) => {
   await expect(main(page)).toHaveText("Run again", { timeout: 30_000 });
   expect(await time(page)).toBe(1200);
   await expect(speeds(page)).toBeHidden();
-  await expect(steps(page)).toBeHidden();
+
+  // The past stays open after the end.
+  await expect(forward(page)).toHaveAttribute("aria-disabled", "true");
+  await back(page).click();
+  expect(await time(page)).toBe(1170);
+  await page.keyboard.press("ArrowRight");
+  expect(await time(page)).toBe(1200);
+  const plot = page.locator(".hero .click-target");
+  const { width } = (await plot.boundingBox())!;
+  await plot.click({ position: { x: width / 2, y: 40 } });
+  expect(await time(page)).toBe(600);
+  await button(page, "Back to end").click();
+  expect(await time(page)).toBe(1200);
+  await expect(main(page)).toHaveText("Run again");
 
   await main(page).click();
   await expect(main(page)).toHaveText("Pause");

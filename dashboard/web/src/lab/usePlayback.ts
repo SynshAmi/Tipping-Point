@@ -1,11 +1,11 @@
 import { useEffect, useEffectEvent, useState } from "react";
-import type { LiveState, Send, Settings, StepSize } from "./useLiveRun";
+import { type LiveState, type Send, type Settings, type StepSize, standsStill } from "./useLiveRun";
 
 /**
  * The playback actions, for the buttons, the chart and the keyboard (D34, D36).
  *
  * Each one is a command to the server, which owns the mode. Only viewing the past is
- * local: a cursor over recorded ticks, while the run is paused.
+ * local: a cursor over recorded ticks, while the run stands still.
  */
 export function usePlayback(
   state: LiveState,
@@ -17,8 +17,10 @@ export function usePlayback(
   const { mode, viewIndex } = state;
   const live = state.ticks.length - 1;
   const current = viewIndex ?? live;
-  const manual = mode === "paused";
-  const canStepBack = manual && current > 0;
+  const canView = standsStill(mode);
+  const canStepBack = canView && current > 0;
+  const canStepForward =
+    state.connection === "open" && (mode === "paused" || (mode === "finished" && current < live));
   const canReset = state.connection === "open" && mode !== "ready";
 
   function reset() {
@@ -31,9 +33,9 @@ export function usePlayback(
   }
 
   function seek(time: number) {
-    if (!manual) return;
+    if (!canView) return;
     // Stops a step that is still running.
-    if (viewIndex === null) send({ type: "pause" });
+    if (mode === "paused" && viewIndex === null) send({ type: "pause" });
     view(time < live ? Math.max(0, time) : null);
   }
 
@@ -42,7 +44,7 @@ export function usePlayback(
   }
 
   function stepForward() {
-    if (!manual) return;
+    if (!canStepForward) return;
     if (viewIndex === null) send({ type: "step", seconds: stepSize });
     else seek(viewIndex + stepSize);
   }
@@ -85,8 +87,9 @@ export function usePlayback(
     stepSize,
     setStepSize,
     canStepBack,
+    canStepForward,
     canReset,
-    manual,
+    canView,
     toggle,
     reset,
     seek,

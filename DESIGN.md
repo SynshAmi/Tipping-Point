@@ -74,21 +74,21 @@ A full-width hero band on `--bg`, then the controls and Details on `--panel`. Th
 
 **Details** follows.
 
-**Playback:** main button, reset, clock, then one slot that holds either the speed (1× / 5× / 20×) or the step controls (back, forward, 1 / 5 / 30 s), the selected one as a filled pill. Controls that don't apply are hidden, not grayed out, and keep their space, so nothing moves. `Back to live` appears under the clock.
+**Playback:** main button, reset, clock, then one slot that holds either the speed (1× / 5× / 20×) or the step controls (back, forward, 1 / 5 / 30 s), the selected one as a filled pill. Controls that don't apply are hidden, not grayed out, and keep their space, so nothing moves. `Back to live` (`Back to end` in Finished) appears under the clock.
 
 | Mode | Main button | Slot | Meaning |
 |---|---|---|---|
 | Ready | Start | Empty | 00:00, waiting, empty chart. Reset is inactive |
 | Auto (running) | Pause | Speed | The simulation advances |
 | Manual (paused) | Resume | Step | Stands still. Steps and viewing the past |
-| Finished | Run again | Empty | 20:00, the run is over |
+| Finished | Run again | Step | 20:00, the run is over. Viewing the past only |
 
 - **The server owns the mode and the time** (D36). The browser sends commands and shows what comes back. A command without an answer for 1 s is followed by a request for the current state.
 - **Reset** goes to Ready from any mode, with the same seed and the current settings. It never starts the run. Run again = Reset + Start.
-- **Step back** and a **click on a chart** move the cursor over recorded data, only in Manual; nothing is simulated again. The whole page shows that moment: status, bar, numbers, Details, and charts that end at the clock. The axes keep their length.
-- **Step forward** moves the cursor toward live. At live it advances the simulation by exactly one step. Any other playback command interrupts a step.
+- **Step back** and a **click on a chart** move the cursor over recorded data, in Manual and Finished; nothing is simulated again. The whole page shows that moment: status, bar, numbers, Details, and charts that end at the clock. The axes keep their length.
+- **Step forward** moves the cursor toward live. At live it advances the simulation by exactly one step; in Finished it stops at the end. Any other playback command interrupts a step.
 - Inject burst, a policy change and a toggle work in every mode except Finished, and return to live first.
-- **Keys:** Space start/pause, ← / → step (Manual only), R reset. Ignored while a field has focus or Setup is open.
+- **Keys:** Space start/pause, ← / → step (Manual and Finished), R reset. Ignored while a field has focus or Setup is open.
 - The 120 s warmup is never shown. The visible clock starts at 00:00 after it.
 
 Behind **Details** (a disclosure with a chevron, below the controls): Rejected (429), Retry amplification, Wasted requests, Since burst ended, Research verdict (300 s), and the load chart. Labels only, values right-aligned.

@@ -204,3 +204,10 @@ Format: decision · why · rejected alternatives.
 - **Rejected:** cancelling a second that is being simulated (the engine has no safe point inside one, and the longest takes about 0.3 s); a faint line for the data after the cursor (it would again show more than the clock).
 - **STUCK is lemon in both themes** (replaces the navy word of D35): the same color means the same thing everywhere. On glacier it is 2.0:1, below the 3:1 for large text. Accepted, because the line below gives the numbers in navy and the chart labels the stuck period.
 - **Quieter hatching:** the stuck period covers most of the chart after a failure, so heavy stripes competed with the line. A strip along the top now marks its length, and a thin hatch its area.
+
+### D37 — Live/batch parity, and a scheduled policy switch
+- **Why:** the Lab is only evidence if it gives the same numbers as the research runs.
+- **Tests:** `tests/test_live_parity.py` compares whole per-second series, not summaries: a burst and a policy swap during a live run against the batch engine, step sizes of 1, 5 and 30 s, pausing, and one E4b row against `results/E4b.csv`. Toggle flips have no batch option, so they are compared with the engine run in three long stretches.
+- **Result:** every series is identical. Nothing in the live path had to change.
+- **`policy_switch_at`:** `(time, new policy)`, off by default, and a process inside the engine. The live path calls `set_policy` between two steps instead, so the comparison covers two separate code paths. E4b now uses it, and `results/E4b.csv` and `E4c.csv` come out byte for byte the same.
+- **The past in Finished:** viewing it was limited to Manual, but reading back is most useful at the end of a run. The step controls now show in Finished too, without simulating past 20:00.

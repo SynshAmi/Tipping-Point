@@ -107,7 +107,7 @@ function LiveLab({ state, settings, send, view }: Props) {
           referenceName="Baseline"
           normal={liveTick.baseline}
           format={(value) => `${value.toFixed(1)} tasks/s`}
-          onSeek={playback.manual ? playback.seek : undefined}
+          onSeek={playback.canView ? playback.seek : undefined}
         />
       </Hero>
 
@@ -170,7 +170,7 @@ function LiveLab({ state, settings, send, view }: Props) {
             tick={tick}
             viewedTime={viewIndex}
             markers={markers}
-            onSeek={playback.manual ? playback.seek : undefined}
+            onSeek={playback.canView ? playback.seek : undefined}
           />
         )}
       </div>

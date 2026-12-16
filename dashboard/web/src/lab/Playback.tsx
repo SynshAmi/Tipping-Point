@@ -66,7 +66,7 @@ export function Playback({ state, settings, tick, playback, send, view }: Props)
         </p>
         {viewIndex !== null && (
           <button type="button" className="text-button" onClick={backToLive}>
-            Back to live
+            {mode === "finished" ? "Back to end" : "Back to live"}
           </button>
         )}
       </div>
@@ -81,7 +81,7 @@ export function Playback({ state, settings, tick, playback, send, view }: Props)
             onChange={(speed) => send({ type: "set_speed", speed })}
           />
         </div>
-        <div className="mode-group" data-shown={playback.manual}>
+        <div className="mode-group" data-shown={playback.canView}>
           <IconButton
             label={`Step back ${stepSize} s`}
             icon="stepBack"
@@ -95,7 +95,7 @@ export function Playback({ state, settings, tick, playback, send, view }: Props)
             icon="stepForward"
             shortcut="ArrowRight"
             keyName="→"
-            disabled={!open}
+            disabled={!playback.canStepForward}
             onClick={playback.stepForward}
           />
           <Choice
