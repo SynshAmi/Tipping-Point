@@ -229,3 +229,8 @@ Format: decision · why · rejected alternatives.
 ### D40 — Skip E6 (local model) for now
 - **Decision:** Skip optional E6 (Ollama local model behind the mock limiter) and move directly to Phase 8 (Gateway v0).
 - **Why:** E5 already validates the simulation model against real HTTP + the official OpenAI SDK (`4/4` configs pass, `0.0%` median recovery difference).
+
+### D41 — Official OpenAI SDK sends `X-Stainless-Retry-Count`
+- **Inspected:** `openai/_base_client.py` (`BaseClient._build_headers`).
+- **Behavior:** The SDK sets `X-Stainless-Retry-Count: str(retries_taken)` on every request (`"0"` on the first attempt, `"1"`, `"2"`, ... on retries).
+- **Decision:** `gateway` uses `X-Stainless-Retry-Count` (> 0) to distinguish client retries from first attempts without requiring any client-side changes beyond `base_url`.
