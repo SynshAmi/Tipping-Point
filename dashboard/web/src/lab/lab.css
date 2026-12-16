@@ -1,26 +1,125 @@
-.lab-hero,
-.lab-panel {
-  padding: calc(var(--space) * 6) calc(var(--space) * 3);
-}
-
-.lab-panel {
+.lab {
   flex: 1;
-  background: var(--panel);
+  padding: calc(var(--space) * 3) calc(var(--space) * 3) calc(var(--space) * 6);
 }
 
 .lab-grid {
   display: grid;
-  grid-template-columns: minmax(0, 1fr) 240px;
-  gap: calc(var(--space) * 4) calc(var(--space) * 8);
+  grid-template-columns: minmax(0, 2fr) minmax(0, 1fr);
+  grid-template-rows: auto 1fr;
+  gap: calc(var(--space) * 2) calc(var(--space) * 6);
   max-width: var(--page-width);
   margin-inline: auto;
 }
 
-/* Status */
+.intro,
+.inputs {
+  margin: 0;
+}
+
+.inputs {
+  margin-top: var(--space);
+  color: var(--ink-muted);
+  font-size: var(--text-inputs);
+}
+
+.nowrap {
+  white-space: nowrap;
+}
+
+/* Playback */
+
+.playback {
+  display: flex;
+  flex-wrap: wrap;
+  align-items: center;
+  gap: 0 calc(var(--space) * 2.5);
+  margin: calc(var(--space) * 1.5) 0;
+}
+
+/* Lines the first icon up with the text above it. */
+.playback-buttons {
+  display: flex;
+  margin-left: -12px;
+}
+
+.icon-button {
+  display: grid;
+  place-items: center;
+  width: 44px;
+  height: 44px;
+  padding: 0;
+  border: 0;
+  background: none;
+  cursor: pointer;
+}
+
+.icon-button:hover {
+  background: var(--rule);
+}
+
+.icon-button[aria-disabled="true"] {
+  background: none;
+  opacity: 0.4;
+  cursor: default;
+}
+
+.elapsed {
+  margin: 0;
+}
+
+.choice {
+  display: flex;
+  align-items: center;
+  margin: 0;
+  padding: 0;
+  border: 0;
+  font-size: var(--text-small);
+}
+
+.choice legend {
+  float: left;
+  padding: 0 var(--space) 0 0;
+  color: var(--ink-muted);
+}
+
+.choice label {
+  position: relative;
+  display: grid;
+  place-items: center;
+  min-width: 44px;
+  height: 44px;
+  cursor: pointer;
+}
+
+.choice label:hover,
+.choice label:has(:checked) {
+  text-decoration: underline;
+  text-decoration-thickness: 2px;
+  text-underline-offset: 6px;
+}
+
+.choice label:has(:checked) {
+  font-weight: 700;
+}
+
+.choice label:has(:focus-visible) {
+  outline: 2px solid var(--ink);
+}
+
+/* Verdict */
+
+.side {
+  grid-row: 1 / -1;
+  grid-column: 2;
+}
+
+.verdict {
+  container-type: inline-size;
+}
 
 .status {
   display: grid;
-  justify-items: start;
   margin: 0;
   font: 400 var(--text-status) / 1.1 var(--font-display);
   text-transform: uppercase;
@@ -40,43 +139,42 @@
   opacity: 1;
 }
 
-/* Hangs the lemon block so its letters line up with the caption. */
-.status .failure {
-  margin-left: -0.06em;
-  padding: 0 0.06em;
+.verdict[data-status="stuck"] .status {
+  color: var(--stuck-text);
+}
+
+/* The outline keeps a lemon fill visible on the light panel. */
+.goodput-bar {
+  box-sizing: content-box;
+  height: 8px;
+  margin-top: var(--space);
+  overflow: hidden;
+  border: 1px solid var(--ink-muted);
+}
+
+.goodput-bar div {
+  height: 100%;
+  background: var(--ink);
+  transform-origin: left;
+  transition: transform 200ms ease-out;
+}
+
+.verdict[data-status="stuck"] .goodput-bar div {
+  background: var(--accent);
+}
+
+.bar-caption {
+  margin: calc(var(--space) / 2) 0 0;
 }
 
 .caption {
-  margin: calc(var(--space) * 2) 0 0;
-}
-
-.context {
-  align-self: center;
   margin: 0;
-  padding: 0;
-  font-size: var(--text-label);
-  font-stretch: 125%;
-  letter-spacing: 0.16em;
-  text-transform: uppercase;
-  list-style: none;
 }
 
-.context li {
-  padding: var(--space) 0;
-}
-
-.context li + li {
-  border-top: 1px solid var(--rule);
-}
-
-.nowrap {
-  white-space: nowrap;
-}
-
-/* Number and chart */
+/* Number and charts */
 
 .hero-number {
-  margin: 0 0 calc(var(--space) * 3);
+  margin: calc(var(--space) * 2) 0 0;
 }
 
 .hero-number strong {
@@ -94,6 +192,10 @@
 
 .chart-plot {
   height: 280px;
+}
+
+.main-chart .chart-plot {
+  height: clamp(280px, 60vh, 640px);
 }
 
 .chart-axis-title {
@@ -122,6 +224,9 @@
   display: flex;
   flex-direction: column;
   gap: var(--space);
+  margin-top: calc(var(--space) * 3);
+  padding-top: calc(var(--space) * 3);
+  border-top: 1px solid var(--rule);
 }
 
 .controls label,
@@ -157,7 +262,6 @@
 }
 
 .inject {
-  margin-top: var(--space);
   border-color: var(--on-accent);
   background: var(--accent);
   color: var(--on-accent);
@@ -188,6 +292,12 @@
   text-underline-offset: 4px;
 }
 
+/* As tall as the rest of the row, so the chart stays put. */
+.playback .text-button {
+  min-height: 44px;
+  align-self: center;
+}
+
 .text-button:hover {
   text-decoration-thickness: 2px;
 }
@@ -198,15 +308,36 @@
   font-size: var(--text-small);
 }
 
+.policy-note {
+  /* Room for the longest note, so a change never moves the buttons. */
+  min-height: 4.5em;
+  margin: 0;
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+  line-height: 1.5;
+}
+
 /* Details */
 
 .details {
-  margin-top: calc(var(--space) * 2);
-  row-gap: var(--space);
+  grid-column: 1;
 }
 
-.details > .text-button {
-  grid-column: 1 / -1;
+.disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space);
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.disclosure:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
 }
 
 .detail-list {
@@ -227,9 +358,8 @@
   text-align: right;
 }
 
-.side-heading {
-  margin: 0;
-  padding: calc(var(--space) + 1px) 0 var(--space);
+.events-heading {
+  margin: calc(var(--space) * 4) 0 var(--space);
   font-size: var(--text-body);
   font-weight: 600;
 }
@@ -337,11 +467,6 @@
   margin: 0;
 }
 
-.speeds {
-  display: flex;
-  gap: calc(var(--space) * 4);
-}
-
 .reset {
   padding-top: calc(var(--space) * 2);
   border-top: 1px solid var(--rule);
@@ -366,11 +491,26 @@
   .lab-grid {
     grid-template-columns: minmax(0, 1fr);
   }
+
+  .side {
+    grid-row: auto;
+    grid-column: 1;
+    margin-top: calc(var(--space) * 2);
+  }
+
+  .main-chart .chart-plot {
+    height: 400px;
+  }
 }
 
 @media (max-width: 640px) {
-  .chart-plot {
+  .chart-plot,
+  .main-chart .chart-plot {
     height: 240px;
+  }
+
+  .playback {
+    column-gap: calc(var(--space) * 2);
   }
 
   .setup {
@@ -384,7 +524,8 @@
 }
 
 @media (prefers-reduced-motion: reduce) {
-  .status span {
+  .status span,
+  .goodput-bar div {
     transition: none;
   }
 }

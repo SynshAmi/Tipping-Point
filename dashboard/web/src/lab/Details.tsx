@@ -1,17 +1,20 @@
-import { describeEvent, percent } from "./labels";
+import { clock, describeEvent, percent } from "./labels";
 import { type Period, TimeChart } from "./TimeChart";
 import type { LiveEvent, Settings, Tick } from "./useLiveRun";
 
 interface Props {
   settings: Settings;
   ticks: Tick[];
+  /** The tick being viewed, and its time when that is not the live edge. */
+  tick: Tick;
+  viewedTime: number | null;
   events: LiveEvent[];
   bursts: Period[];
   stuck: Period[];
 }
 
-export function Details({ settings, ticks, events, bursts, stuck }: Props) {
-  const tick = ticks.at(-1)!;
+export function Details(props: Props) {
+  const { settings, ticks, tick, viewedTime, events, bursts, stuck } = props;
   const period = `last ${settings.rolling_window_s} s`;
   const sinceBurst = tick.seconds_since_burst_end;
 
@@ -52,6 +55,7 @@ export function Details({ settings, ticks, events, bursts, stuck }: Props) {
             reference: t.capacity,
           }))}
           startTime={settings.warmup_s}
+          viewedTime={viewedTime}
           bursts={bursts}
           stuck={stuck}
           referenceName="Capacity"
@@ -60,7 +64,7 @@ export function Details({ settings, ticks, events, bursts, stuck }: Props) {
         />
       </div>
       <section>
-        <h2 className="side-heading">Last 5 events</h2>
+        <h2 className="events-heading">Last 5 events</h2>
         {events.length === 0 ? (
           <p className="small">Nothing yet. Bursts and policy changes appear here.</p>
         ) : (
@@ -70,7 +74,7 @@ export function Details({ settings, ticks, events, bursts, stuck }: Props) {
               .reverse()
               .map((event, i) => (
                 <li key={events.length - i}>
-                  <span>{event.t} s</span>
+                  <span>{clock(event.t)}</span>
                   {describeEvent(event)}
                 </li>
               ))}

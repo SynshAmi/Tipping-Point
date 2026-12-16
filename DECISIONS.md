@@ -146,3 +146,12 @@ Format: decision · why · rejected alternatives.
 - **Why:** ready for a demo: the default burst reaches STUCK in about 8 s instead of about 40 s at 1×.
 - **How:** the server sets the speed and sends it in the `start` message, so the page always shows the real value. A reset keeps the chosen speed.
 - **Rejected:** a second default in the web code (the two could drift apart).
+
+### D32 — Lab layout: chart left, verdict right
+- **Why:** review feedback. The full-width glacier band pushed the chart down, and the lemon block behind STUCK gave each status a different shape. Replaces the spacing part of D30; its time axis and reset rules stay.
+- **Layout:** two columns above 900 px. Context, inputs line, playback bar, chart and Details on the left; status, number, policy and Inject burst on the right. Glacier is used for the nav only.
+- **Status:** word, goodput bar and "NN% of normal" in every state. On the light panel the word stays navy, because lemon text there is unreadable. The bar has a thin outline for the same reason.
+- **Playback:** stepping back moves a cursor over the ticks the browser already has, so the past is exactly what was shown. The server got two messages: `set_paused` and `step {seconds}`. A step advances a paused run by exactly 1 or 5 simulated seconds.
+- **Playback details:** stepping back does not pause the run; Play or "Back to live" returns to the newest second. The cursor stops at 02:00, the first second with a baseline. A restarted run always plays. Speed moved from Setup to the playback bar, so there is one control for it.
+- **Policy and toggle notes:** checked against `policies.py` and `provider.py`. The retry budget allows a retry up to and including 10%, so its note says "within 10%".
+- **Rejected:** simulating again from an earlier time (slow, and a policy change during the run would have to be replayed too).

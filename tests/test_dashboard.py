@@ -2,12 +2,14 @@
 
 import csv
 import json
+import time
 from typing import Any
 
 import pytest
 from fastapi.testclient import TestClient
 
 from dashboard.server import app as app_module
+from dashboard.server import live as live_module
 from dashboard.server.live import LiveRun, live_config
 from tippingpoint.config import Config
 from tippingpoint.engine import run_simulation
@@ -222,6 +224,51 @@ def test_websocket_reset_restarts_with_seed_and_keeps_controls(
         assert message["policy"] == "retry_budget"
         assert message["speed"] == 20
         assert ws.receive_json()["t"] == 0
+
+
+def test_websocket_step_advances_a_paused_run_by_exactly_that_much(
+    client: TestClient,
+) -> None:
+    def ticks_until_error(ws: Any) -> list[int]:
+        """Send a bad message and list the ticks that arrive before its reply."""
+        ws.send_text("not json")
+        ticks = []
+        while (message := ws.receive_json())["type"] == "tick":
+            ticks.append(message["t"])
+        assert message["type"] == "error"
+        return ticks
+
+    with client.websocket_connect("/ws/live") as ws:
+        assert ws.receive_json()["type"] == "start"
+        ws.send_json({"type": "set_speed", "speed": 20})
+        ws.send_json({"type": "set_paused", "paused": True})
+        last = ticks_until_error(ws)[-1]
+
+        time.sleep(0.05)  # ten ticks at this speed, if it were running
+        assert ticks_until_error(ws) == []
+        ws.send_json({"type": "step", "seconds": 1})
+        assert ticks_until_error(ws) == [last + 1]
+        ws.send_json({"type": "step", "seconds": 5})
+        assert ticks_until_error(ws) == list(range(last + 2, last + 7))
+
+        ws.send_json({"type": "set_paused", "paused": False})
+        assert ws.receive_json()["t"] == last + 7
+
+
+def test_websocket_step_stops_at_the_end_of_the_run(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    monkeypatch.setattr(app_module, "TICK_S", 100.0)  # only steps advance the run
+    monkeypatch.setattr(live_module, "LIVE_DURATION_S", 433.0)
+    with client.websocket_connect("/ws/live") as ws:
+        for _ in range(63):
+            ws.send_json({"type": "step", "seconds": 5})
+        messages = []
+        while (message := ws.receive_json())["type"] != "end":
+            messages.append(message)
+        assert messages[-1]["t"] == 432
+        ws.send_text("not json")
+        assert ws.receive_json()["type"] == "error"
 
 
 def test_replay_matches_batch_run(client: TestClient) -> None:

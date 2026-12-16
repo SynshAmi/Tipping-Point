@@ -5,11 +5,14 @@ import {
   LineChart,
   ReferenceArea,
   ReferenceDot,
+  ReferenceLine,
   ResponsiveContainer,
   Tooltip,
   XAxis,
   YAxis,
 } from "recharts";
+import { clock } from "./labels";
+import type { Status } from "./useLiveRun";
 
 /** The time axis grows by this much when a run fills it, instead of sliding. */
 const SPAN_S = 300;
@@ -21,6 +24,7 @@ export interface Point {
   time: number;
   value: number | null;
   reference: number | null;
+  status?: Status;
 }
 
 export type Period = [start: number, end: number];
@@ -31,6 +35,8 @@ interface Props {
   summary: string;
   points: Point[];
   startTime: number;
+  /** Draws a marker while the past is on screen. */
+  viewedTime: number | null;
   bursts: Period[];
   stuck: Period[];
   referenceName: string;
@@ -51,6 +57,8 @@ export function TimeChart(props: Props) {
   const endTime = startTime + spans * SPAN_S;
   const highest = Math.max(...points.map((p) => Math.max(p.value ?? 0, p.reference ?? 0)));
   const top = Math.ceil(highest / axisStep) * axisStep;
+  // One label is enough, and the longest period has the most room for it.
+  const longestStuck = props.stuck.toSorted((a, b) => b[1] - b[0] - (a[1] - a[0]))[0];
   // Carry the reference on to the right edge, where its label is.
   const data = [...points, { time: endTime, value: null, reference: last.reference }];
 
@@ -66,24 +74,27 @@ export function TimeChart(props: Props) {
             aria-label={title}
           >
             <CartesianGrid vertical={false} stroke="var(--rule)" />
-            {props.stuck.map(([start, end]) => (
+            {props.stuck.map((period) => {
+              const [start, end] = period;
+              return (
               <ReferenceArea
                 key={`stuck-${start}`}
                 x1={start}
                 x2={end}
                 fill="var(--stuck-band)"
                 fillOpacity={1}
-                label={<StuckLabel />}
+                label={period === longestStuck ? <StuckLabel /> : undefined}
               />
-            ))}
-            {props.bursts.map(([start, end]) => (
+              );
+            })}
+            {props.bursts.map(([start, end], i) => (
               <ReferenceArea
                 key={`burst-${start}`}
                 x1={start}
                 x2={end}
                 fill="var(--burst-band)"
                 fillOpacity={1}
-                label={<BurstLabel />}
+                label={i === 0 ? <BurstLabel /> : undefined}
               />
             ))}
             <XAxis
@@ -91,6 +102,7 @@ export function TimeChart(props: Props) {
               type="number"
               domain={[startTime, endTime]}
               ticks={timeTicks(startTime, endTime)}
+              tickFormatter={clock}
               stroke="var(--rule)"
               tickLine={false}
             />
@@ -128,6 +140,9 @@ export function TimeChart(props: Props) {
                 label={{ value: referenceName, position: "right" }}
               />
             )}
+            {props.viewedTime !== null && (
+              <ReferenceLine x={props.viewedTime} stroke="var(--ink)" strokeWidth={2} />
+            )}
             <Tooltip
               isAnimationActive={false}
               cursor={{ stroke: "var(--ink-muted)" }}
@@ -136,12 +151,12 @@ export function TimeChart(props: Props) {
                 if (!active || !point || point.value === null) return null;
                 return (
                   <div className="chart-tooltip">
-                    {point.time} s: <strong>{format(point.value)}</strong>
-                    {point.reference !== null && (
-                      <div>
-                        {referenceName} {format(point.reference)}
-                      </div>
-                    )}
+                    {clock(point.time)} <strong>{format(point.value)}</strong>
+                    <div>
+                      {point.status
+                        ? `Status: ${point.status}`
+                        : `${referenceName} ${format(point.reference ?? 0)}`}
+                    </div>
                   </div>
                 );
               }}
@@ -149,7 +164,7 @@ export function TimeChart(props: Props) {
           </LineChart>
         </ResponsiveContainer>
       </div>
-      <p className="chart-axis-title">Simulated time, seconds</p>
+      <p className="chart-axis-title">Simulated time, minutes and seconds</p>
     </figure>
   );
 }

@@ -1,8 +1,6 @@
 import type { RefObject, SubmitEvent } from "react";
 import { percent, TOGGLES } from "./labels";
-import type { Send, Settings, Speed } from "./useLiveRun";
-
-const SPEEDS: Speed[] = [1, 5, 20];
+import type { Send, Settings } from "./useLiveRun";
 
 export interface Burst {
   fraction: number;
@@ -36,7 +34,7 @@ export function Setup({ dialog, settings, burst, onBurstChange, send }: Props) {
 
       <fieldset>
         <legend>Sustaining effects</legend>
-        {Object.entries(TOGGLES).map(([name, { name: label, help }]) => (
+        {Object.entries(TOGGLES).map(([name, { name: label, note }]) => (
           <label key={name} className="option">
             <input
               type="checkbox"
@@ -45,7 +43,7 @@ export function Setup({ dialog, settings, burst, onBurstChange, send }: Props) {
             />
             <span>
               {label}
-              <small>{help}</small>
+              <small>{note}</small>
             </span>
           </label>
         ))}
@@ -80,23 +78,6 @@ export function Setup({ dialog, settings, burst, onBurstChange, send }: Props) {
         </label>
       </fieldset>
 
-      <fieldset>
-        <legend>Speed</legend>
-        <div className="speeds">
-          {SPEEDS.map((value) => (
-            <label key={value} className="option">
-              <input
-                type="radio"
-                name="speed"
-                checked={settings.speed === value}
-                onChange={() => send({ type: "set_speed", speed: value })}
-              />
-              <span>{value}×</span>
-            </label>
-          ))}
-        </div>
-      </fieldset>
-
       <form className="reset" onSubmit={reset}>
         <label htmlFor="seed">Seed</label>
         <div className="reset-row">
@@ -110,7 +91,7 @@ export function Setup({ dialog, settings, burst, onBurstChange, send }: Props) {
             defaultValue={settings.seed}
           />
           <button type="submit" className="outline-button">
-            Reset run
+            Restart run
           </button>
         </div>
         <p className="small">Starts a new run. Policy, effects and speed stay as they are.</p>

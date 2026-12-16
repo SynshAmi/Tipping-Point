@@ -26,6 +26,7 @@ main {
   /* Makes the shortest link wide enough to tap. */
   --nav-link-padding: 10px;
   border-bottom: 1px solid var(--rule);
+  background: var(--bg);
 }
 
 .nav-inner {
@@ -46,8 +47,7 @@ main {
   list-style: none;
 }
 
-.nav a,
-.theme-toggle {
+.nav a {
   display: inline-flex;
   align-items: center;
   min-height: 48px;
@@ -57,8 +57,7 @@ main {
 }
 
 .nav a:hover,
-.nav a[aria-current="page"],
-.theme-toggle:hover {
+.nav a[aria-current="page"] {
   text-decoration-line: underline;
 }
 
@@ -71,13 +70,29 @@ main {
   text-decoration-line: none;
 }
 
+/* The button is taller than the switch it draws, so it is easy to tap. */
 .theme-toggle {
+  display: flex;
+  align-items: center;
+  height: 48px;
   margin-left: auto;
   padding: 0;
   border: 0;
   background: none;
-  font-size: var(--text-small);
   cursor: pointer;
+}
+
+.theme-toggle span {
+  display: grid;
+  place-items: center;
+  width: 32px;
+  height: 28px;
+  border: 1px solid var(--ink);
+}
+
+.theme-toggle span[data-active="true"] {
+  background: var(--ink);
+  color: var(--bg);
 }
 
 @media (max-width: 640px) {

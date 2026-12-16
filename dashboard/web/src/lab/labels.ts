@@ -1,29 +1,53 @@
 import type { LiveEvent } from "./useLiveRun";
 
-export const POLICIES: Record<string, string> = {
-  no_retry: "No retries",
-  naive: "Immediate retries",
-  sdk_default: "SDK default",
-  backoff_jitter: "Backoff with jitter",
-  retry_budget: "Retry budget",
-  circuit_breaker: "Circuit breaker",
-  admission_control: "Admission control",
+export const POLICIES: Record<string, { label: string; note: string }> = {
+  no_retry: { label: "No retries", note: "Gives up on the first rejection." },
+  naive: {
+    label: "Immediate retries",
+    note: "Retries right away, again and again, until the task's 60 s deadline.",
+  },
+  sdk_default: {
+    label: "SDK default",
+    note: "Retries up to 2 times, waiting the provider's Retry-After (5 s). Mirrors common SDK defaults.",
+  },
+  backoff_jitter: {
+    label: "Backoff with jitter",
+    note: "Up to 5 retries with a random, growing wait (never shorter than Retry-After).",
+  },
+  retry_budget: {
+    label: "Retry budget",
+    note: "Retries only while retries stay within 10% of recent requests; otherwise gives up.",
+  },
+  circuit_breaker: {
+    label: "Circuit breaker",
+    note: "Stops sending when half of recent calls fail, pauses 10 s, then tests with a few tasks.",
+  },
+  admission_control: {
+    label: "Admission control",
+    note: "Turns away new tasks in proportion to the recent rejection rate.",
+  },
 };
 
-export const TOGGLES: Record<string, { name: string; help: string }> = {
+export const TOGGLES: Record<string, { name: string; note: string }> = {
   failed_costs_quota: {
     name: "Failed requests cost quota",
-    help: "A rejected request still uses up the rate limit.",
+    note: "Rejected requests still count against the rate limit, as OpenAI documents.",
   },
   key_cooldown: {
     name: "Key cooldown",
-    help: "Too many 429s in a short time block the API key for a while.",
+    note: "If half of recent requests are rejected, the API key is locked for 15 s.",
   },
   context_inflation: {
-    name: "Context inflation",
-    help: "Every failed call adds error text to the agent's context, so later calls cost more tokens.",
+    name: "Context growth",
+    note: "Each retry adds the error message to the prompt.",
   },
 };
+
+/** Simulated time as mm:ss. */
+export function clock(seconds: number): string {
+  const pad = (value: number) => String(value).padStart(2, "0");
+  return `${pad(Math.floor(seconds / 60))}:${pad(Math.floor(seconds % 60))}`;
+}
 
 export function percent(share: number): string {
   return `${Math.round(share * 100)}%`;
@@ -36,7 +60,7 @@ export function describeEvent(event: LiveEvent): string {
     case "burst_end":
       return "Burst ended";
     case "policy_switch":
-      return `Policy changed: ${POLICIES[event.policy]}`;
+      return `Policy changed: ${POLICIES[event.policy].label}`;
     case "cooldown_trigger":
       return "Key cooldown started";
   }

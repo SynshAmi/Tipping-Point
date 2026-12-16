@@ -6,7 +6,7 @@
 
 body {
   margin: 0;
-  background: var(--bg);
+  background: var(--panel);
   color: var(--ink);
   font: 400 var(--text-body) / 1.6 var(--font-body);
   font-variant-numeric: tabular-nums;
@@ -24,12 +24,6 @@ button {
 :focus-visible {
   outline: 2px solid var(--ink);
   outline-offset: 2px;
-}
-
-/* Light: navy on a lemon block. Dark: lemon text. */
-.failure {
-  background: var(--failure-fill);
-  color: var(--failure-text);
 }
 
 .visually-hidden {

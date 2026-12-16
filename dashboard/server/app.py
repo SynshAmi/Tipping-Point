@@ -51,13 +51,23 @@ class SetSpeed(_Request):
     speed: Literal[1, 5, 20]
 
 
+class SetPaused(_Request):
+    type: Literal["set_paused"]
+    paused: bool
+
+
+class Step(_Request):
+    type: Literal["step"]
+    seconds: Literal[1, 5]
+
+
 class Reset(_Request):
     type: Literal["reset"]
     seed: int = Field(ge=0)
 
 
 Command = Annotated[
-    InjectBurst | SetPolicy | SetToggle | SetSpeed | Reset,
+    InjectBurst | SetPolicy | SetToggle | SetSpeed | SetPaused | Step | Reset,
     Field(discriminator="type"),
 ]
 _commands: TypeAdapter[Command] = TypeAdapter(Command)
@@ -104,10 +114,11 @@ async def _simulate(ws: WebSocket, inbox: asyncio.Queue[str]) -> None:
     """Alternate between ticks and controls, so controls never land mid-tick."""
     clock = asyncio.get_running_loop().time
     speed = DEFAULT_SPEED
+    paused = False
     run = await _start(ws, live_config(), speed)
     next_tick = clock()
     while True:
-        wait_s = None if run.finished else max(0.0, next_tick - clock())
+        wait_s = None if run.finished or paused else max(0.0, next_tick - clock())
         raw = await _next_message(inbox, wait_s)
         if raw is None:
             await _tick(ws, run)
@@ -125,7 +136,16 @@ async def _simulate(ws: WebSocket, inbox: asyncio.Queue[str]) -> None:
                 case SetSpeed():
                     speed = command.speed
                     next_tick = clock()
+                case SetPaused():
+                    paused = command.paused
+                    next_tick = clock()
+                case Step():
+                    for _ in range(command.seconds):
+                        if not run.finished:
+                            await _tick(ws, run)
+                    next_tick = clock()
                 case Reset():
+                    paused = False
                     run = await _start(
                         ws, replace(run.config, seed=command.seed), speed
                     )

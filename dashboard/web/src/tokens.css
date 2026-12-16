@@ -6,10 +6,11 @@
   --font-display: "Anton", sans-serif;
   --font-body: "Archivo", sans-serif;
 
-  --text-status: clamp(64px, 19vw, 160px);
+  --text-status: clamp(64px, 25cqi, 104px);
   --text-section: clamp(56px, 6vw, 72px);
   --text-number: clamp(48px, 5vw, 64px);
   --text-body: 16px;
+  --text-inputs: 15px;
   --text-small: 14px;
   --text-label: 12px;
 
@@ -26,8 +27,7 @@
   --ink: #0c1b48;
   --ink-muted: #2e4475;
   --rule: rgb(12 27 72 / 20%);
-  --failure-text: var(--on-accent);
-  --failure-fill: var(--accent);
+  --stuck-text: var(--ink);
   --burst-band: var(--accent);
   --stuck-band: rgb(242 234 30 / 35%);
 }
@@ -39,8 +39,7 @@
   --ink: #cfe3f7;
   --ink-muted: #8db3de;
   --rule: rgb(207 227 247 / 18%);
-  --failure-text: var(--accent);
-  --failure-fill: transparent;
+  --stuck-text: var(--accent);
   --burst-band: rgb(242 234 30 / 35%);
   --stuck-band: rgb(242 234 30 / 12%);
 }

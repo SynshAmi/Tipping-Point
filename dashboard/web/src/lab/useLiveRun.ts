@@ -2,6 +2,7 @@ import { useCallback, useEffect, useReducer, useRef } from "react";
 
 export type Status = "healthy" | "degraded" | "stuck";
 export type Speed = 1 | 5 | 20;
+export type StepSize = 1 | 5;
 
 export interface Settings {
   speed: Speed;
@@ -49,13 +50,18 @@ type Command =
   | { type: "set_policy"; name: string }
   | { type: "set_toggle"; name: string; value: boolean }
   | { type: "set_speed"; speed: Speed }
+  | { type: "set_paused"; paused: boolean }
+  | { type: "step"; seconds: StepSize }
   | { type: "reset"; seed: number };
 
 export interface LiveState {
   connection: "connecting" | "open" | "lost";
   settings: Settings | null;
+  /** ticks[i] is simulated second i, so an index is also a time. */
   ticks: Tick[];
-  events: LiveEvent[];
+  /** The past tick on screen; null follows the live edge. */
+  viewIndex: number | null;
+  paused: boolean;
   /** True from the click until the server reports the burst or rejects it. */
   burstRequested: boolean;
   ended: boolean;
@@ -65,13 +71,15 @@ export interface LiveState {
 type Action =
   | { type: "received"; messages: ServerMessage[] }
   | { type: "sent"; command: Command }
+  | { type: "viewed"; index: number | null }
   | { type: "lost" };
 
 const INITIAL: LiveState = {
   connection: "connecting",
   settings: null,
   ticks: [],
-  events: [],
+  viewIndex: null,
+  paused: false,
   burstRequested: false,
   ended: false,
   error: null,
@@ -83,26 +91,28 @@ function reduce(state: LiveState, action: Action): LiveState {
       return receive(state, action.messages);
     case "sent":
       return applyCommand({ ...state, error: null }, action.command);
+    case "viewed":
+      return { ...state, viewIndex: action.index };
     case "lost":
       return { ...state, connection: "lost" };
   }
 }
 
 function receive(state: LiveState, messages: ServerMessage[]): LiveState {
-  const next = { ...state, ticks: [...state.ticks], events: [...state.events] };
+  const next = { ...state, ticks: [...state.ticks] };
   for (const message of messages) {
     switch (message.type) {
       case "start":
         next.connection = "open";
         next.settings = message;
         next.ticks = [];
-        next.events = [];
+        next.viewIndex = null;
+        next.paused = false;
         next.burstRequested = false;
         next.ended = false;
         break;
       case "tick":
         next.ticks.push(message);
-        next.events.push(...message.events);
         if (message.events.some((event) => event.type === "burst_start")) {
           next.burstRequested = false;
         }
@@ -119,22 +129,33 @@ function receive(state: LiveState, messages: ServerMessage[]): LiveState {
   return next;
 }
 
-/** Show a control's new value at once; the server applies it between ticks. */
+/**
+ * Show a control's new value at once; the server applies it between ticks.
+ * Controls act on the live run, so using one leaves the past.
+ */
 function applyCommand(state: LiveState, command: Command): LiveState {
   const { settings } = state;
   if (!settings) return state;
   switch (command.type) {
     case "inject_burst":
-      return { ...state, burstRequested: true };
+      return { ...state, viewIndex: null, burstRequested: true };
     case "set_policy":
-      return { ...state, settings: { ...settings, policy: command.name } };
+      return { ...state, viewIndex: null, settings: { ...settings, policy: command.name } };
     case "set_toggle": {
       const toggles = { ...settings.toggles, [command.name]: command.value };
-      return { ...state, settings: { ...settings, toggles } };
+      return { ...state, viewIndex: null, settings: { ...settings, toggles } };
     }
     case "set_speed":
       return { ...state, settings: { ...settings, speed: command.speed } };
+    case "set_paused":
+      return {
+        ...state,
+        viewIndex: command.paused ? state.viewIndex : null,
+        paused: command.paused,
+      };
     case "reset":
+      return { ...state, viewIndex: null };
+    case "step":
       return state;
   }
 }
@@ -186,7 +207,12 @@ export function useLiveRun() {
     dispatch({ type: "sent", command });
   }, []);
 
-  return { state, send };
+  const view = useCallback(
+    (index: number | null) => dispatch({ type: "viewed", index }),
+    [],
+  );
+
+  return { state, send, view };
 }
 
 export type Send = ReturnType<typeof useLiveRun>["send"];
