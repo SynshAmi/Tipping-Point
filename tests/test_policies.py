@@ -109,10 +109,17 @@ def test_circuit_breaker_lifecycle() -> None:
     assert cb.state == "half_open"
     assert sum(admitted) == 1
 
-    # A success closes the breaker
-    cb.on_result(True, 12.0)
+    # A failed result in half-open reopens the breaker for open_duration_s
+    cb.on_result(False, 11.6)
+    assert cb.state == "open"
+    assert cb.admit(12.0) is False
+
+    # Wait another 10 s -> half-open again, then a success closes the breaker
+    assert cb.admit(21.6) is True
+    assert cb.state == "half_open"
+    cb.on_result(True, 21.7)
     assert cb.state == "closed"
-    assert cb.admit(12.1) is True
+    assert cb.admit(21.8) is True
 
 
 def test_admission_control_sheds_proportionally_to_429_rate() -> None:

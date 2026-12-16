@@ -181,6 +181,9 @@ class CircuitBreaker(SdkDefault):
             if success:
                 self.state = "closed"
                 self._results.clear()
+            else:
+                self.state = "open"
+                self._open_until_s = now + self._open_duration_s
             return
         if self.state == "open":
             return
