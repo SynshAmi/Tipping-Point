@@ -15,6 +15,7 @@ dependencies = [
     "fastapi",
     "uvicorn[standard]",
     "httpx",
+    "openai",
 ]
 
 [tool.setuptools.packages.find]

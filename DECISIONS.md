@@ -220,3 +220,8 @@ Format: decision · why · rejected alternatives.
 - **Softer than the drafts:** "retries alone", "can be enough" and "the range", because no_retry never got stuck, 2 s is enough only for deep cuts at 80% load, and the models bracket the boundary without hitting it.
 - **04 compares within a column:** E4 runs with all three effects and E4b with one, so the page says not to compare across.
 - **Rejected:** recovery time vs tasks shed for 04 (says nothing about rescue); running the batch engine on click (the Lab already gives the same numbers, see D37).
+
+### D39 — Real OpenAI SDK retry behavior (`openai` 3.71.0) vs `SdkDefault`
+- **Inspected:** `openai/_constants.py` and `openai/_base_client.py` (`BaseClient._calculate_retry_timeout`).
+- **Behavior:** `DEFAULT_MAX_RETRIES = 2`. On 429, if `Retry-After` is present and `0 < retry_after <= 120` (`MAX_RETRY_AFTER_DELAY`), it returns `retry_after` verbatim with no jitter. Otherwise it computes `min(0.5 * 2**nb_retries, 8.0)` s and multiplies by `1 - 0.25 * random()` (0–25% downward jitter).
+- **Comparison with `SdkDefault`:** `SdkDefault` matches on `max_retries=2`, exact `Retry-After` honoring, and the `0.5 s` / `8.0 s` exponential bounds. The only difference is the 0–25% downward jitter when `Retry-After` is absent; when `Retry-After` is present (5 s in our mock), both wait the exact header value. `policies.py` is left unchanged.
