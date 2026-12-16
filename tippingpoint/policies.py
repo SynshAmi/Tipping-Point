@@ -229,20 +229,22 @@ class AdmissionControl(SdkDefault):
         self._prune(now)
 
 
-def make_policy(name: str, rng: np.random.Generator) -> Policy:
+def make_policy(
+    name: str, rng: np.random.Generator, max_retries: int = 2
+) -> Policy:
     """Instantiate a retry policy by name."""
     if name == "no_retry":
         return NoRetry()
     if name == "naive":
         return Naive()
     if name == "sdk_default":
-        return SdkDefault()
+        return SdkDefault(max_retries=max_retries)
     if name == "backoff_jitter":
         return BackoffJitter(rng=rng)
     if name == "retry_budget":
-        return RetryBudget()
+        return RetryBudget(max_retries=max_retries)
     if name == "circuit_breaker":
-        return CircuitBreaker()
+        return CircuitBreaker(max_retries=max_retries)
     if name == "admission_control":
-        return AdmissionControl(rng=rng)
+        return AdmissionControl(rng=rng, max_retries=max_retries)
     raise ValueError(f"Unknown policy: {name!r}")

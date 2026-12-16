@@ -62,3 +62,17 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
   - `all_on`: `1.00` metastable for `naive`, `sdk_default`, `backoff_jitter` (median `wasted_request_share` `0.9988`, `0.7849`, `0.8280`).
 - Plot: `results/E3.csv`
 - Conclusion: Pending audit.
+
+### E2b — Predicted tipping condition (`utilization * (1 + max_retries) > 1`)
+- Date: 2026-12-16
+- Status: pending audit
+- Question: Does `baseline_utilization * (1 + max_retries) > 1` predict the metastable boundary under `failed_costs_quota`?
+- Prediction (written before running): With `failed_costs_quota` only and default burst (`0.2`, `30 s`), the system is metastable when `baseline_utilization * (1 + max_retries) > 1`, and recovers when `< 1`.
+- Config + seed: `sdk_default`, `failed_costs_quota=True`, `baseline_utilization` in `{0.2..0.9}`, `max_retries` in `{0..4}`, `seed` in `{1..5}` (200 runs)
+- Result:
+  - `0.00` metastable for all `u <= 0.4`, `r=0` (all `u`), `(0.5, 1)`, `(0.5, 2)`, `(0.6, 1)`.
+  - `0.20` metastable at `(0.7, 1)`.
+  - `1.00` metastable for `(0.5, 3..4)`, `(0.6, 2..4)`, `(0.7, 2..4)`, `(0.8, 1..4)`, `(0.9, 1..4)`.
+  - Prediction match: `30/38` non-boundary cells (`u*(1+r) != 1`) match (`u*(1+r) > 1` -> `>= 0.5` metastable); both `u*(1+r) == 1` boundary cells (`(0.2, 4)` and `(0.5, 1)`) had `0.00` metastable (`32/40` if `<= 1` predicts recover).
+- Plot: `results/E2b.png`
+- Conclusion: Pending audit.

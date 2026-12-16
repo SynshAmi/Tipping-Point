@@ -50,6 +50,7 @@ class Config:
 
     # Policy & determinism
     policy: str = "sdk_default"
+    max_retries: int = 2
     seed: int = 42
 
     def __post_init__(self) -> None:

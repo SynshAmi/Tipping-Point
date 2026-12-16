@@ -17,7 +17,9 @@ def run_simulation(config: Config) -> dict[str, Any]:
     env = simpy.Environment()
     provider = Provider(config)
     policy_rng = streams.get(config.policy, streams["backoff_jitter"])
-    policy = make_policy(config.policy, policy_rng)
+    policy = make_policy(
+        config.policy, policy_rng, max_retries=config.max_retries
+    )
     metrics = MetricsCollector(config)
 
     env.process(
