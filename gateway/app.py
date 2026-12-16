@@ -107,7 +107,7 @@ def create_app(
                 ra = _jittered_retry_after("5") or "5"
                 return JSONResponse(
                     status_code=429,
-                    headers={"Retry-After": ra},
+                    headers={"Retry-After": ra, "x-should-retry": "false"},
                     content={
                         "error": {
                             "message": "Retry budget exceeded at gateway",

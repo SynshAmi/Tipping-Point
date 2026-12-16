@@ -2,6 +2,10 @@
 
 from fastapi.testclient import TestClient
 import httpx
+import httpx2
+import openai
+from openai import OpenAI, RateLimitError
+import pytest
 
 from gateway.app import create_app
 
@@ -67,6 +71,7 @@ def test_retry_budget_rejects_excess_retries_without_upstream_call() -> None:
         r2 = client.post("/v1/chat/completions", json=_payload(), headers={"X-Stainless-Retry-Count": "1"})
         assert r2.status_code == 429
         assert r2.headers["Retry-After"] == "5"
+        assert r2.headers["x-should-retry"] == "false"
         assert upstream_calls == 1
 
         stats = client.get("/admin/stats").json()
@@ -95,3 +100,30 @@ def test_retry_after_jitter_widens_within_bounds() -> None:
             assert 5.0 <= ra <= 7.0
             vals.append(ra)
         assert len(set(vals)) > 1
+
+
+def test_sdk_client_stops_retrying_on_x_should_retry_false() -> None:
+    gw_calls = 0
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        nonlocal gw_calls
+        gw_calls += 1
+        return httpx2.Response(
+            429,
+            json={"error": {"message": "shed", "type": "rate_limit_error"}},
+            headers={"Retry-After": "0.01", "x-should-retry": "false"},
+        )
+
+    client = OpenAI(
+        api_key="mock",
+        base_url="http://gw.local/v1",
+        max_retries=2,
+        http_client=openai.DefaultHttpxClient(transport=httpx2.MockTransport(handler)),
+    )
+    with pytest.raises(RateLimitError):
+        client.chat.completions.create(
+            model="gpt-4o-mini",
+            messages=[{"role": "user", "content": "hi"}],
+        )
+    assert gw_calls == 1
+
