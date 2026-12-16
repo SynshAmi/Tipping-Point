@@ -7,7 +7,7 @@ import { Heatmap } from "./Heatmap";
 import { ShareTable } from "./ShareTable";
 import "./findings.css";
 
-const EXPERIMENTS_URL = "https://github.com/SynshAmi/Tipping-Point/blob/stage-2/EXPERIMENTS.md";
+const EXPERIMENTS_URL = "https://github.com/SynshAmi/Tipping-Point/blob/main/EXPERIMENTS.md";
 
 /** The claims in the copy are checked against the data in tests/test_findings.py. */
 export function Findings() {
