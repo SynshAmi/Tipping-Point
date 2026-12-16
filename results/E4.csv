@@ -1,0 +1,6 @@
+policy,fraction_metastable,median_recovery_time_s,median_final_goodput_ratio,median_tasks_shed,normal_load_goodput_pct
+sdk_default,1.0,,0.0,0,100.0
+backoff_jitter,1.0,,0.0,0,100.0
+retry_budget,0.0,23.0,0.9974,0,100.0
+circuit_breaker,0.0,14.5,0.9974,338,100.0
+admission_control,0.0,17.0,0.9974,379,100.0

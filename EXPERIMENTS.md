@@ -19,7 +19,7 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | E1 | Can we reproduce one run that recovers and one that stays stuck? | 1 | pending audit |
 | E2 | Where is the tipping point (burst size × duration)? | 2 | pending audit |
 | E3 | Which sustaining effect keeps the system stuck? | 2 | pending audit |
-| E4 | Which policies recover, how fast, at what normal-load cost? | 2 | Planned |
+| E4 | Which policies recover, how fast, at what normal-load cost? | 2 | pending audit |
 | E5 | Do sim predictions match real-HTTP runs within ±20%? | 3 | Planned |
 | E6 | (Optional) Does a real local model change the results? | 3 | Planned |
 | E7 | Does the gateway rescue stuck runs with ≤ 5% overhead? | 3 | Planned |
@@ -77,18 +77,6 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 - Plot: `results/E2b.png`
 - Conclusion: Pending audit.
 
-### E2d — Bucket capacity and Retry-After jitter sensitivity
-- Date: 2026-12-16
-- Status: pending audit
-- Question: Does increasing `bucket_capacity_s` (`10s`) or `retry_after_jitter_s` (`2s`) move the `E2b` boundary toward the fluid prediction?
-- Config + seed: `E2b` grid (`sdk_default`, `failed_costs_quota=True`, seeds `1..5`) with `bucket_capacity_s=10.0` (`results/E2b_bucket10.csv`) and `retry_after_jitter_s=2.0` (`results/E2b_jitter2.csv`)
-- Result:
-  - Baseline `E2b`: `15/40` cells `>= 0.5` metastable; fluid match `35/40` (`FP=0`, `FN=5`).
-  - `bucket_capacity_s=10`: `9/40` cells `>= 0.5` metastable; fluid match `35/40` (`FP=3`, `FN=2`).
-  - `retry_after_jitter_s=2`: `11/40` cells `>= 0.5` metastable; fluid match `36/40` (`FP=1`, `FN=3`).
-- Plot: `results/E2b_bucket10.csv`, `results/E2b_jitter2.csv`
-- Conclusion: Pending audit.
-
 ### E2c — Fluid model prediction vs `E2b`
 - Date: 2026-12-16
 - Status: pending audit
@@ -117,4 +105,18 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
   - `bucket_capacity_s=10`: `9/40` cells `>= 0.5` metastable; fluid match `35/40` (`FP=3`, `FN=2`).
   - `retry_after_jitter_s=2`: `11/40` cells `>= 0.5` metastable; fluid match `36/40` (`FP=1`, `FN=3`).
 - Plot: `results/E2b_bucket10.csv`, `results/E2b_jitter2.csv`
+- Conclusion: Pending audit.
+
+### E4 — Policy comparison (burst recovery and normal-load overhead)
+- Date: 2026-12-16
+- Status: pending audit
+- Question: Which policies recover, how fast, at what normal-load cost?
+- Config + seed: `{sdk_default, backoff_jitter, retry_budget, circuit_breaker, admission_control}`, all toggles on, default burst (`0.2`, `30s`) vs no burst (`no_retry` baseline), `seed` in `{1..10}` (110 runs)
+- Result (numbers only, `results/E4.csv`):
+  - `sdk_default`: `fraction_metastable=1.00`, `median_recovery_time_s=null`, `median_final_goodput_ratio=0.0000`, `median_tasks_shed=0`, `normal_load_pct=100.00%`
+  - `backoff_jitter`: `fraction_metastable=1.00`, `median_recovery_time_s=null`, `median_final_goodput_ratio=0.0000`, `median_tasks_shed=0`, `normal_load_pct=100.00%`
+  - `retry_budget`: `fraction_metastable=0.00`, `median_recovery_time_s=23.0`, `median_final_goodput_ratio=0.9974`, `median_tasks_shed=0`, `normal_load_pct=100.00%`
+  - `circuit_breaker`: `fraction_metastable=0.00`, `median_recovery_time_s=14.5`, `median_final_goodput_ratio=0.9974`, `median_tasks_shed=338`, `normal_load_pct=100.00%`
+  - `admission_control`: `fraction_metastable=0.00`, `median_recovery_time_s=17.0`, `median_final_goodput_ratio=0.9974`, `median_tasks_shed=379`, `normal_load_pct=100.00%`
+- Plot: `results/E4.png`
 - Conclusion: Pending audit.
