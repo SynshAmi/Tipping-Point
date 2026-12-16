@@ -57,7 +57,7 @@ function Isolation({ config, isolation }: FindingsData) {
           <p>
             Without retries nothing got stuck, so it takes both: retries, and an effect that
             feeds on them. Quota and context growth were tested in several variants, counted
-            together here. The run without any effect comes from E1.
+            together here.
           </p>
         </Method>
       }
@@ -190,8 +190,8 @@ function Policies({ config, policies }: FindingsData) {
           facts={[
             ["Load", percent(config.baseline_utilization)],
             ["Burst", burstText(config)],
-            ["Preventing: experiment", "E4"],
-            ["Preventing: effects on", "All three"],
+            ["Preventing: experiment", "E4f"],
+            ["Preventing: effects on", TOGGLES.failed_costs_quota.name],
             ["Preventing: seeds", seedText(policies.prevent_seeds)],
             ["Preventing: runs", runs("prevent")],
             ["Rescuing: experiment", "E4b"],
@@ -207,8 +207,7 @@ function Policies({ config, policies }: FindingsData) {
             {policies.rescue_window_s} s to recover.
           </p>
           <p>
-            The two columns use different effects, so compare policies within a column. In E4c,
-            random jitter on Retry-After let admission control rescue the system too.
+            In E4c, random jitter on Retry-After let admission control rescue the system too.
           </p>
         </Method>
       }

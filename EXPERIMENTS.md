@@ -22,6 +22,7 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | E4 | Which policies recover, how fast, at what normal-load cost? | 2 | audited |
 | E4b | Which policies rescue a run that is already stuck? | 2 | logged |
 | E4c | Does Retry-After jitter change whether `admission_control` rescues a stuck run? | 2 | logged |
+| E4f | Which policies prevent collapse under `failed_costs_quota` only? | 2 | logged |
 | E5 | Do sim predictions match real-HTTP runs within ±20%? | 3 | Planned |
 | E6 | (Optional) Does a real local model change the results? | 3 | Planned |
 | E7 | Does the gateway rescue stuck runs with ≤ 5% overhead? | 3 | Planned |
@@ -55,9 +56,10 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 - Date: 2026-12-16
 - Status: audited
 - Question: Which sustaining effect keeps the system stuck?
-- Config + seed: `{no_retry, naive, sdk_default, backoff_jitter}` × 7 toggle sets, default burst (`0.2` for `30s`), `seed` in `{1,2,3,4,5}` (140 runs); raw summary in `results/E3.csv`
+- Config + seed: `{no_retry, naive, sdk_default, backoff_jitter}` × 8 toggle sets, default burst (`0.2` for `30s`), `seed` in `{1,2,3,4,5}` (160 runs); raw summary in `results/E3.csv`
 - Result (fraction metastable across 5 seeds, numbers only):
-  - `no_retry`: `0.00` metastable across all 7 toggle sets (median recovery `14.0s`–`27.0s`).
+  - `all_off`: `0.00` metastable for all 4 policies (`no_retry` `14.0s`, `naive` `10.0s`, `sdk_default` `12.0s`, `backoff_jitter` `13.0s`).
+  - `no_retry`: `0.00` metastable across all 8 toggle sets (median recovery `14.0s`–`27.0s`).
   - `context_inflation` (`100`/`500`/`1500`): `0.00` metastable for all 4 policies (`naive` `13.0s`–`14.0s`, `sdk_default` `12.0s`–`22.0s`, `backoff_jitter` `14.0s`–`44.0s`).
   - `failed_costs_quota` (`tokens=True` and `tokens=False`): `1.00` metastable for `naive`, `sdk_default`, `backoff_jitter` (median `wasted_request_share` `0.9988`, `0.7723`, `0.8280`).
   - `key_cooldown` alone: `1.00` metastable for `naive` and `backoff_jitter`, `0.60` for `sdk_default`, `0.00` for `no_retry`.
@@ -154,3 +156,15 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | 1 s | 0.16 | 2/5 | 48 s | 0.52 (0.50-0.52) | 0.44 | 0.43 |
 | 2 s | 0.34 | 5/5 | 34 s | 0.58 (0.55-0.60) | 0.37 | 0.36 |
 | 5 s | 0.35 | 5/5 | 26 s | 0.99 (0.96-1.01) | 0.05 | 0.05 |
+
+### E4f — Policy comparison under `failed_costs_quota` only (prevention)
+- Date: 2026-12-16
+- Status: logged
+- Question: Which policies prevent collapse under `failed_costs_quota` only (same conditions as E4b)?
+- Config + seed: `{sdk_default, backoff_jitter, retry_budget, circuit_breaker, admission_control}`, `failed_costs_quota=True` only, burst `0.2` for `30s` vs no burst (`sdk_default` and `no_retry` baselines), `seed` in `{1..10}` (110 runs, `experiments/run_e4f.py`)
+- Result (numbers only, `results/E4f.csv`):
+  - `sdk_default`: `fraction_metastable=1.00`, `median_recovery_time_s=null`, `median_final_goodput_ratio=0.0579`, `median_tasks_shed=0`, `vs_sdk_pct=100.00%`, `vs_no_retry_pct=100.00%`, `norm_shed_pct=0.00%`, `norm_fail_pct=0.00%`
+  - `backoff_jitter`: `fraction_metastable=1.00`, `median_recovery_time_s=null`, `median_final_goodput_ratio=0.0000`, `median_tasks_shed=0`, `vs_sdk_pct=100.00%`, `vs_no_retry_pct=100.00%`, `norm_shed_pct=0.00%`, `norm_fail_pct=0.00%`
+  - `retry_budget`: `fraction_metastable=0.00`, `median_recovery_time_s=16.0`, `median_final_goodput_ratio=0.9974`, `median_tasks_shed=0`, `vs_sdk_pct=100.00%`, `vs_no_retry_pct=100.00%`, `norm_shed_pct=0.00%`, `norm_fail_pct=0.00%`
+  - `circuit_breaker`: `fraction_metastable=0.00`, `median_recovery_time_s=14.5`, `median_final_goodput_ratio=0.9974`, `median_tasks_shed=338`, `vs_sdk_pct=100.00%`, `vs_no_retry_pct=100.00%`, `norm_shed_pct=0.00%`, `norm_fail_pct=0.00%`
+  - `admission_control`: `fraction_metastable=0.00`, `median_recovery_time_s=17.0`, `median_final_goodput_ratio=0.9974`, `median_tasks_shed=379`, `vs_sdk_pct=100.00%`, `vs_no_retry_pct=100.00%`, `norm_shed_pct=0.00%`, `norm_fail_pct=0.00%`

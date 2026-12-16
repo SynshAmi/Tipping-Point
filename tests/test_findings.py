@@ -79,7 +79,8 @@ def test_heatmap_counts_add_up_to_the_csv(section: str, result_id: str) -> None:
 
 def test_headline_claims_hold_in_the_data() -> None:
     # 01: retries alone never, the quota every time, a cooldown most of the time
-    assert _shares("isolation", effect="none") == [0.0]
+    assert len(_cells("isolation", effect="none")) == 4
+    assert not any(_shares("isolation", effect="none"))
     assert not any(_shares("isolation", effect="context_inflation"))
     for policy in RETRYING:
         quota = _shares("isolation", effect="failed_costs_quota", policy=policy)
@@ -126,8 +127,10 @@ def test_featured_replay_ends_like_its_cell(client: TestClient, section: str) ->
 
 
 def test_run_without_effects_is_replayed_as_recovered() -> None:
-    (cell,) = _cells("isolation", effect="none")
-    assert run_simulation(Config(**cell["replay"]))["summary"]["metastable"] is False
+    cells = _cells("isolation", effect="none")
+    assert len(cells) == 4
+    for cell in cells:
+        assert run_simulation(Config(**cell["replay"]))["summary"]["metastable"] is False
 
 
 def test_replay_waits_in_ready_with_its_settings(client: TestClient) -> None:

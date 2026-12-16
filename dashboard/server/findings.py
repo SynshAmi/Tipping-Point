@@ -6,12 +6,11 @@ Each finding also has the `replay` of the cell that shows it best.
 """
 
 import csv
-import json
 from dataclasses import asdict
 from pathlib import Path
 from typing import Any
 
-from experiments import run_e3, run_e4, run_e4b
+from experiments import run_e3, run_e4b, run_e4f
 from experiments.isolation_diagnostics import TOGGLE_SETS
 from tippingpoint.config import Config
 from tippingpoint.engine import TOGGLES
@@ -58,13 +57,13 @@ def findings() -> dict[str, Any]:
 
 
 def _isolation() -> dict[str, Any]:
-    """E3, with the variants of one effect counted together, and E1 without any."""
+    """E3, with the variants of one effect counted together."""
     toggles = dict(TOGGLE_SETS)
     groups: dict[tuple[str, str], Cell] = {}
     for row in read_csv(RESULTS_DIR / "E3.csv"):
         config = toggles[row["toggles"]]
         active = [name for name in TOGGLES if config.get(name)]
-        effect = active[0] if len(active) == 1 else "all"
+        effect = "none" if not active else active[0] if len(active) == 1 else "all"
         cell = groups.setdefault(
             (effect, row["policy"]),
             {
@@ -82,18 +81,7 @@ def _isolation() -> dict[str, Any]:
         cell["runs"] += len(run_e3.SEEDS)
         cell["stuck"] += round(row["fraction_metastable"] * len(run_e3.SEEDS))
 
-    plain = json.loads((RESULTS_DIR / "E1_recover.json").read_text(encoding="utf-8"))
-    policy, seed = plain["config"]["policy"], plain["config"]["seed"]
-    cells = [
-        {
-            "effect": "none",
-            "policy": policy,
-            "runs": 1,
-            "stuck": int(plain["summary"]["metastable"]),
-            "replay": {"seed": seed, "policy": policy},
-        },
-        *groups.values(),
-    ]
+    cells = list(groups.values())
     return {
         "seeds": run_e3.SEEDS,
         "cells": cells,
@@ -156,17 +144,17 @@ def _boundary() -> dict[str, Any]:
 
 
 def _policies() -> dict[str, Any]:
-    """E4 (policy in place from the start) next to E4b (switched to while stuck)."""
-    all_on = dict.fromkeys(TOGGLES, True)
+    """E4f (policy in place from the start) next to E4b (switched to while stuck)."""
+    fcq_only = {"failed_costs_quota": True}
     prevent = [
         {
             "test": "prevent",
             "policy": row["policy"],
-            "runs": len(run_e4.SEEDS),
-            "stuck": round(row["fraction_metastable"] * len(run_e4.SEEDS)),
-            "replay": {"seed": run_e4.SEEDS[0], "policy": row["policy"], **all_on},
+            "runs": len(run_e4f.SEEDS),
+            "stuck": round(row["fraction_metastable"] * len(run_e4f.SEEDS)),
+            "replay": {"seed": run_e4f.SEEDS[0], "policy": row["policy"], **fcq_only},
         }
-        for row in read_csv(RESULTS_DIR / "E4.csv")
+        for row in read_csv(RESULTS_DIR / "E4f.csv")
     ]
 
     config = Config()
@@ -184,7 +172,7 @@ def _policies() -> dict[str, Any]:
             "replay": {
                 "seed": run_e4b.SEEDS[0],
                 "policy": "sdk_default",
-                "failed_costs_quota": True,
+                **fcq_only,
                 "policy_switch_at": [switch_s, policy],
             },
         }
@@ -192,7 +180,7 @@ def _policies() -> dict[str, Any]:
     ]
     cells = prevent + rescue
     return {
-        "prevent_seeds": run_e4.SEEDS,
+        "prevent_seeds": run_e4f.SEEDS,
         "rescue_seeds": run_e4b.SEEDS,
         "switch_after_burst_end_s": run_e4b.SWITCH_AFTER_BURST_END_S,
         "rescue_window_s": run_e4b.RESCUE_WINDOW_S,
