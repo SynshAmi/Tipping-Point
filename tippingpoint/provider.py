@@ -3,6 +3,7 @@
 from collections import deque
 from dataclasses import dataclass
 
+import numpy as np
 import simpy
 
 from tippingpoint.config import Config
@@ -20,12 +21,15 @@ class ProviderResponse:
 class Provider:
     """Rate-limited LLM provider using RPM and TPM token buckets."""
 
-    def __init__(self, config: Config) -> None:
+    def __init__(
+        self, config: Config, rng: np.random.Generator | None = None
+    ) -> None:
         self.config = config
+        self._rng = rng
         self._req_rate = config.rpm_limit / 60.0
         self._tok_rate = config.tpm_limit / 60.0
-        self._req_capacity = self._req_rate
-        self._tok_capacity = self._tok_rate
+        self._req_capacity = self._req_rate * config.bucket_capacity_s
+        self._tok_capacity = self._tok_rate * config.bucket_capacity_s
         self._req_floor = -float(config.rpm_limit)
         self._tok_floor = -float(config.tpm_limit)
 
@@ -115,10 +119,15 @@ class Provider:
                 self.tok_tokens = max(self._tok_floor, self.tok_tokens - n_tokens)
 
         self._record_outcome(now, is_429=True)
+        jitter = (
+            float(self._rng.uniform(0.0, self.config.retry_after_jitter_s))
+            if (self._rng is not None and self.config.retry_after_jitter_s > 0.0)
+            else 0.0
+        )
         return ProviderResponse(
             accepted=False,
             latency_s=self.config.reject_latency_s,
-            retry_after_s=self.config.retry_after_s,
+            retry_after_s=self.config.retry_after_s + jitter,
         )
 
     def call(self, env: simpy.Environment, n_tokens: int):

@@ -19,10 +19,12 @@ class Config:
     # Provider limits & latency
     rpm_limit: int = 6000
     tpm_limit: int = 7_000_000
+    bucket_capacity_s: float = 1.0
     latency_base_s: float = 0.5
     latency_per_token_s: float = 0.0005
     reject_latency_s: float = 0.05
     retry_after_s: float = 5.0
+    retry_after_jitter_s: float = 0.0
 
     # Burst parameters
     burst_enabled: bool = True
@@ -82,9 +84,10 @@ def make_rng(config: Config) -> np.random.Generator:
 def make_rng_streams(config: Config) -> dict[str, np.random.Generator]:
     """Return independent RNG streams spawned from config.seed."""
     ss = np.random.SeedSequence(config.seed)
-    s_arrivals, s_jitter, s_admission = ss.spawn(3)
+    s_arrivals, s_jitter, s_admission, s_provider_jitter = ss.spawn(4)
     return {
         "arrivals": np.random.default_rng(s_arrivals),
         "backoff_jitter": np.random.default_rng(s_jitter),
         "admission_control": np.random.default_rng(s_admission),
+        "provider_jitter": np.random.default_rng(s_provider_jitter),
     }

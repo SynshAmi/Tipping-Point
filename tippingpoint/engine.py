@@ -15,7 +15,7 @@ def run_simulation(config: Config) -> dict[str, Any]:
     """Run one full simulation and return config, summary, and 1 s series."""
     streams = make_rng_streams(config)
     env = simpy.Environment()
-    provider = Provider(config)
+    provider = Provider(config, rng=streams["provider_jitter"])
     policy_rng = streams.get(config.policy, streams["backoff_jitter"])
     policy = make_policy(
         config.policy, policy_rng, max_retries=config.max_retries

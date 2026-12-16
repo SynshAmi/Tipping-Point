@@ -77,6 +77,18 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 - Plot: `results/E2b.png`
 - Conclusion: Pending audit.
 
+### E2d — Bucket capacity and Retry-After jitter sensitivity
+- Date: 2026-12-16
+- Status: pending audit
+- Question: Does increasing `bucket_capacity_s` (`10s`) or `retry_after_jitter_s` (`2s`) move the `E2b` boundary toward the fluid prediction?
+- Config + seed: `E2b` grid (`sdk_default`, `failed_costs_quota=True`, seeds `1..5`) with `bucket_capacity_s=10.0` (`results/E2b_bucket10.csv`) and `retry_after_jitter_s=2.0` (`results/E2b_jitter2.csv`)
+- Result:
+  - Baseline `E2b`: `15/40` cells `>= 0.5` metastable; fluid match `35/40` (`FP=0`, `FN=5`).
+  - `bucket_capacity_s=10`: `9/40` cells `>= 0.5` metastable; fluid match `35/40` (`FP=3`, `FN=2`).
+  - `retry_after_jitter_s=2`: `11/40` cells `>= 0.5` metastable; fluid match `36/40` (`FP=1`, `FN=3`).
+- Plot: `results/E2b_bucket10.csv`, `results/E2b_jitter2.csv`
+- Conclusion: Pending audit.
+
 ### E2c — Fluid model prediction vs `E2b`
 - Date: 2026-12-16
 - Status: pending audit
@@ -93,4 +105,16 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
   - Simple formula (`u*(1+r) > 1`): `32/40` matches (`FP=8` predicted stuck but recovered, `FN=0`).
   - Fluid model (`max_p A(p) >= C`): `35/40` matches (`FP=0`, `FN=5` predicted recover at `(0.5,3)`, `(0.6,2)`, `(0.7,2)`, `(0.8,1)`, `(0.9,1)` but stuck in sim).
 - Plot: `results/E2b.png`
+- Conclusion: Pending audit.
+
+### E2d — Bucket capacity and Retry-After jitter sensitivity
+- Date: 2026-12-16
+- Status: pending audit
+- Question: Does increasing `bucket_capacity_s` (`10s`) or `retry_after_jitter_s` (`2s`) move the `E2b` boundary toward the fluid prediction?
+- Config + seed: `E2b` grid (`sdk_default`, `failed_costs_quota=True`, seeds `1..5`) with `bucket_capacity_s=10.0` (`results/E2b_bucket10.csv`) and `retry_after_jitter_s=2.0` (`results/E2b_jitter2.csv`)
+- Result:
+  - Baseline `E2b`: `15/40` cells `>= 0.5` metastable; fluid match `35/40` (`FP=0`, `FN=5`).
+  - `bucket_capacity_s=10`: `9/40` cells `>= 0.5` metastable; fluid match `35/40` (`FP=3`, `FN=2`).
+  - `retry_after_jitter_s=2`: `11/40` cells `>= 0.5` metastable; fluid match `36/40` (`FP=1`, `FN=3`).
+- Plot: `results/E2b_bucket10.csv`, `results/E2b_jitter2.csv`
 - Conclusion: Pending audit.
