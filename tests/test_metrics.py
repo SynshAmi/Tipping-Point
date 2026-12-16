@@ -43,6 +43,8 @@ def test_metrics_series_and_json_export(tmp_path: Path) -> None:
         "recovered",
         "recovery_time_s",
         "metastable",
+        "final_goodput_ratio",
+        "relapsed",
         "retry_amplification",
         "rate_429",
         "wasted_request_share",

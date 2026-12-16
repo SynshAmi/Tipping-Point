@@ -125,6 +125,18 @@ class MetricsCollector:
             recovery_time_s is None
             or recovery_time_s > self.config.metastable_timeout_s
         )
+        tail_win = min(120, self.n_buckets)
+        final_goodput = (
+            sum(self.tasks_completed[-tail_win:]) / tail_win
+            if tail_win > 0
+            else 0.0
+        )
+        final_goodput_ratio = (
+            final_goodput / baseline_goodput if baseline_goodput > 0 else 0.0
+        )
+        relapsed = recovered and (
+            final_goodput_ratio < self.config.recovered_threshold
+        )
 
         total_sent = cum_r_sent
         total_rejected = cum_r_rej
@@ -152,6 +164,8 @@ class MetricsCollector:
             "recovered": recovered,
             "recovery_time_s": recovery_time_s,
             "metastable": metastable,
+            "final_goodput_ratio": final_goodput_ratio,
+            "relapsed": relapsed,
             "retry_amplification": retry_amplification,
             "rate_429": rate_429,
             "wasted_request_share": wasted_request_share,

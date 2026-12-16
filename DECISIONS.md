@@ -81,3 +81,7 @@ Format: decision · why · rejected alternatives.
 ### D20 — `failed_costs_tokens` option
 - **Why:** Unclear whether providers charge tokens for rejected requests; both variants tested.
 - **Rejected:** assuming rejected requests always charge both RPM and TPM.
+
+### D21 — Relapse check (`final_goodput_ratio` and `relapsed`)
+- **Why:** First-crossing recovery can be fooled by a backlog-drain spike; relapse check added (`final_goodput_ratio = mean goodput over last 120 s / baseline`, `relapsed = recovered and final_goodput_ratio < 0.9`).
+- **Rejected:** changing the `Recovered` definition mid-experiment.
