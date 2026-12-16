@@ -3,6 +3,8 @@ import { createRoot } from "react-dom/client";
 import { createBrowserRouter, RouterProvider } from "react-router";
 import { App } from "./App";
 import { EmptyPage } from "./EmptyPage";
+import { loadFindings } from "./findings/data";
+import { Findings, FindingsError } from "./findings/Findings";
 import { Lab } from "./lab/Lab";
 import "./tokens.css";
 import "./base.css";
@@ -12,7 +14,13 @@ const router = createBrowserRouter([
     element: <App />,
     children: [
       { index: true, element: <Lab /> },
-      { path: "findings", element: <EmptyPage title="Findings" /> },
+      {
+        path: "findings",
+        element: <Findings />,
+        loader: loadFindings,
+        hydrateFallbackElement: <EmptyPage title="Findings" />,
+        errorElement: <FindingsError />,
+      },
       { path: "how-it-works", element: <EmptyPage title="How it works" /> },
       { path: "*", element: <EmptyPage title="Page not found" /> },
     ],

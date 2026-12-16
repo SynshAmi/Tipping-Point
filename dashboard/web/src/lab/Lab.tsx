@@ -1,4 +1,5 @@
 import { type MouseEvent, useRef, useState } from "react";
+import { useLocation } from "react-router";
 import { Icon } from "../Icon";
 import { Details } from "./Details";
 import { Hero } from "./Hero";
@@ -17,15 +18,35 @@ import {
 import { usePlayback } from "./usePlayback";
 import "./lab.css";
 
+/** Opening a replay, or the Lab without one, always starts from scratch. */
 export function Lab() {
-  const { state, send, view } = useLiveRun();
+  const { search } = useLocation();
+  return <LabRun key={search} search={search} />;
+}
+
+function LabRun({ search }: { search: string }) {
+  const { state, send: sendCommand, view } = useLiveRun(search);
+  const [customBurst, setCustomBurst] = useState<Burst | null>(null);
+
+  const send: Send = (command) => {
+    // Resetting a replay brings its own burst back.
+    if (command.type === "reset" && state.settings?.replay) setCustomBurst(null);
+    sendCommand(command);
+  };
 
   return (
     <div className="lab" onMouseDown={keepKeysGlobal}>
       <title>Lab · Tipping point</title>
       <h1 className="visually-hidden">Lab</h1>
       {state.settings ? (
-        <LiveLab state={state} settings={state.settings} send={send} view={view} />
+        <LiveLab
+          state={state}
+          settings={state.settings}
+          customBurst={customBurst}
+          onBurstChange={setCustomBurst}
+          send={send}
+          view={view}
+        />
       ) : (
         <div className="hero">
           <p role={state.connection === "lost" ? "alert" : undefined}>
@@ -49,12 +70,14 @@ function keepKeysGlobal(event: MouseEvent) {
 interface Props {
   state: LiveState;
   settings: Settings;
+  /** The burst chosen in Setup, if any. */
+  customBurst: Burst | null;
+  onBurstChange: (burst: Burst) => void;
   send: Send;
   view: (index: number | null) => void;
 }
 
-function LiveLab({ state, settings, send, view }: Props) {
-  const [customBurst, setCustomBurst] = useState<Burst | null>(null);
+function LiveLab({ state, settings, customBurst, onBurstChange, send, view }: Props) {
   const [detailsOpen, setDetailsOpen] = useState(false);
   const setup = useRef<HTMLDialogElement>(null);
   const playback = usePlayback(state, settings, send, view);
@@ -179,7 +202,7 @@ function LiveLab({ state, settings, send, view }: Props) {
         dialog={setup}
         settings={settings}
         burst={burst}
-        onBurstChange={setCustomBurst}
+        onBurstChange={onBurstChange}
         send={send}
       />
     </>

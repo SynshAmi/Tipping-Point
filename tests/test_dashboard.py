@@ -424,6 +424,7 @@ def test_replay_reproduces_a_committed_heatmap_row(client: TestClient) -> None:
     "body",
     [
         {"seed": 1, "policy": "nope"},
+        {"seed": 1, "policy_switch_at": [210, "nope"]},
         {"seed": 1, "burst_duration_s": 400},
         {"seed": 1, "unknown_field": 1},
         {"seed": -1},

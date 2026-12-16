@@ -71,7 +71,7 @@ gateway/        (Stage 3)
 - 6.1 Create `DESIGN.md` from your design references. [You + Claude]
 - 6.2 FastAPI + WebSocket streaming the sim live; controls: inject burst, switch policy, toggles, speed, seed. [Carbon]
 - 6.3 Frontend: live goodput, load vs capacity, 429 rate, status badge. [Carbon]
-- 6.4 Results tab: heatmap from `results/`, click a cell to replay. [Carbon]
+- 6.4 Findings page: four findings from `results/`, click a cell to replay it in the Lab. [DESIGN.md]
 
 **Done:** the 60-second demo script in `MVP.md` works end to end.
 

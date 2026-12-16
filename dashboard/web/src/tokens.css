@@ -19,6 +19,8 @@
   --section-padding: clamp(48px, 9vw, 128px);
   --page-width: 1200px;
   --prose-width: 640px;
+  /* Side padding of a full-width band, so its content lines up with the nav. */
+  --side: max(var(--space) * 3, (100% - var(--page-width)) / 2);
 }
 
 :root[data-theme="light"] {

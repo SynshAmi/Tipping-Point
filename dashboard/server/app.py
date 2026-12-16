@@ -1,21 +1,28 @@
 """Dashboard API: live simulation over WebSocket, saved results, and replay."""
 
 import asyncio
-import csv
 import json
 from dataclasses import replace
-from pathlib import Path
 from typing import Annotated, Any, Literal
 
 import anyio
+import numpy as np
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
-from pydantic import BaseModel, ConfigDict, Field, TypeAdapter, ValidationError
+from pydantic import (
+    AfterValidator,
+    BaseModel,
+    ConfigDict,
+    Field,
+    TypeAdapter,
+    ValidationError,
+)
 
-from dashboard.server.live import LiveRun, live_config
+from dashboard.server import findings
+from dashboard.server.live import LIVE_DURATION_S, LiveRun, live_config
 from tippingpoint.config import Config
 from tippingpoint.engine import Simulation
+from tippingpoint.policies import make_policy
 
-RESULTS_DIR = Path(__file__).parents[2] / "results"
 # Wall-clock seconds per simulated second at speed 1.
 TICK_S = 1.0
 DEFAULT_SPEED = 5
@@ -90,11 +97,21 @@ Command = Annotated[
 _commands: TypeAdapter[Command] = TypeAdapter(Command)
 
 
+def _known_policy(name: str) -> str:
+    """Reject a bad name up front; the engine meets a scheduled one only mid-run."""
+    make_policy(name, np.random.default_rng())
+    return name
+
+
+PolicyName = Annotated[str, AfterValidator(_known_policy)]
+
+
 class ReplayRequest(_Request):
     """Config fields the experiments vary; anything left out uses Config defaults."""
 
     seed: int = Field(ge=0)
-    policy: str | None = None
+    policy: PolicyName | None = None
+    policy_switch_at: tuple[int, PolicyName] | None = None
     max_retries: int | None = Field(None, ge=0, le=10)
     baseline_utilization: float | None = Field(None, gt=0, le=1)
     bucket_capacity_s: float | None = Field(None, gt=0, le=60)
@@ -108,10 +125,16 @@ class ReplayRequest(_Request):
     error_context_tokens: int | None = Field(None, ge=0, le=10_000)
     key_cooldown: bool | None = None
 
+    def config(self, **extra: Any) -> Config:
+        return Config(**self.model_dump(exclude_none=True), **extra)
+
 
 @app.websocket("/ws/live")
 async def live(ws: WebSocket) -> None:
-    """Stream a paced live run and apply the client's controls."""
+    """Stream a paced live run and apply the client's controls.
+
+    `?replay=<ReplayRequest as JSON>` loads that run instead of the default one.
+    """
     await ws.accept()
     inbox: asyncio.Queue[str] = asyncio.Queue()
     try:
@@ -130,7 +153,11 @@ async def _receive(ws: WebSocket, inbox: asyncio.Queue[str]) -> None:
 async def _simulate(ws: WebSocket, inbox: asyncio.Queue[str]) -> None:
     """Alternate between ticks and controls, so controls never land mid-tick."""
     session = _Session(ws)
-    await session.reset(live_config())
+    try:
+        await session.load(ws.query_params.get("replay"))
+    except ValueError as err:
+        await session.load(None)
+        await session.send("error", message=f"Replay not loaded. {_explain(err)}")
     while True:
         raw = await _next_message(inbox, session.wait_s())
         if raw is None:
@@ -138,11 +165,14 @@ async def _simulate(ws: WebSocket, inbox: asyncio.Queue[str]) -> None:
             continue
         try:
             await session.apply(_commands.validate_json(raw))
-        except ValidationError as err:
-            message = "; ".join(e["msg"] for e in err.errors())
-            await session.send("error", message=message)
         except ValueError as err:
-            await session.send("error", message=str(err))
+            await session.send("error", message=_explain(err))
+
+
+def _explain(err: ValueError) -> str:
+    if isinstance(err, ValidationError):
+        return "; ".join(e["msg"] for e in err.errors())
+    return str(err)
 
 
 class _Session:
@@ -153,6 +183,8 @@ class _Session:
     """
 
     run: LiveRun
+    # The run from the Findings page that is loaded, if any.
+    replay: ReplayRequest | None
     mode: Literal["ready", "running", "paused", "finished"]
 
     def __init__(self, ws: WebSocket) -> None:
@@ -177,18 +209,42 @@ class _Session:
             {"type": kind, "mode": self.mode, "t": self.run.t, **content}
         )
 
-    async def _send_state(self) -> None:
-        await self.send("state", speed=self._speed, **self.run.describe())
+    def _settings(self) -> dict[str, Any]:
+        replay = self.replay and self.replay.model_dump(exclude_none=True)
+        return {"speed": self._speed, "replay": replay, **self.run.describe()}
 
-    async def reset(self, config: Config) -> None:
+    async def _send_state(self) -> None:
+        await self.send("state", **self._settings())
+
+    async def load(self, replay_json: str | None) -> None:
+        """Get the default run ready, or the given replay."""
+        if replay_json is None:
+            self.replay = None
+            await self._start(live_config())
+        else:
+            self.replay = ReplayRequest.model_validate_json(replay_json)
+            await self._start(self._replay_config())
+
+    def _replay_config(self) -> Config:
+        """The same run as in the batch engine, only longer."""
+        return self.replay.config(
+            total_duration_s=Config().burst_start_s + LIVE_DURATION_S
+        )
+
+    async def _reset(self, seed: int) -> None:
+        """Start over with the current settings; a replay goes back to how it was."""
+        config = self._replay_config() if self.replay else self.run.config
+        await self._start(replace(config, seed=seed))
+
+    async def _start(self, config: Config) -> None:
         self.run = await asyncio.to_thread(LiveRun, config)
         self.mode = "ready"
         self._steps_left = 0
-        await self.send(
-            "start", speed=self._speed, **self.run.describe(), tick=self.run.tick()
-        )
+        settings = self._settings()
+        await self.send("start", **settings, tick=self.run.tick())
 
     async def tick(self) -> None:
+        policy = self.run.config.policy
         # Retry storms can take a while to simulate; keep the event loop free.
         tick = await asyncio.to_thread(self.run.step)
         self._next_tick = max(
@@ -199,6 +255,7 @@ class _Session:
         if self.run.finished:
             self.mode = "finished"
             self._steps_left = 0
+        if self.run.finished or self.run.config.policy != policy:
             await self._send_state()
 
     async def apply(self, command: Command) -> None:
@@ -226,7 +283,7 @@ class _Session:
                 # Simulated by the main loop, so the next command can interrupt it.
                 self._steps_left += command.seconds
             case Reset():
-                await self.reset(replace(self.run.config, seed=command.seed))
+                await self._reset(command.seed)
                 return
         await self._send_state()
 
@@ -247,36 +304,27 @@ async def _next_message(
 def get_result(result_id: str) -> Any:
     """Return results/<id>.json as is, or results/<id>.csv as a list of rows."""
     files = {
-        p.stem: p for p in RESULTS_DIR.iterdir() if p.suffix in (".json", ".csv")
+        p.stem: p for p in findings.RESULTS_DIR.iterdir() if p.suffix in (".json", ".csv")
     }
     path = files.get(result_id)
     if path is None:
         raise HTTPException(404, f"No result named {result_id!r}")
     if path.suffix == ".json":
         return json.loads(path.read_text(encoding="utf-8"))
-    with path.open(newline="", encoding="utf-8") as f:
-        return [
-            {key: _parse_cell(cell) for key, cell in row.items()}
-            for row in csv.DictReader(f)
-        ]
+    return findings.read_csv(path)
 
 
-def _parse_cell(cell: str) -> str | float | bool | None:
-    if cell == "":
-        return None
-    if cell in ("True", "False"):
-        return cell == "True"
-    try:
-        return float(cell)
-    except ValueError:
-        return cell
+@app.get("/api/findings")
+def get_findings() -> dict[str, Any]:
+    """Return what the Findings page shows, counted from the saved results."""
+    return findings.findings()
 
 
 @app.post("/api/replay")
 def replay(request: ReplayRequest) -> dict[str, Any]:
     """Re-run one experiment config and seed; deterministic, see D24."""
     try:
-        sim = Simulation(Config(**request.model_dump(exclude_none=True)))
+        sim = Simulation(request.config())
     except ValueError as err:
         raise HTTPException(422, str(err)) from err
     sim.run_until(sim.config.total_duration_s)

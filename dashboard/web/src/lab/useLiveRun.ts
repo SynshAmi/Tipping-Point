@@ -19,6 +19,16 @@ export interface Settings {
   burst_duration_s: number;
   /** A burst was injected, and starts with the next simulated second. */
   burst_pending: boolean;
+  /** A policy change that a replay makes by itself, until it has happened. */
+  scheduled_switch: { t: number; policy: string } | null;
+  /** The run from the Findings page that is loaded; null for the default run. */
+  replay: Replay | null;
+}
+
+/** The fields of a replay that the other settings don't report. */
+interface Replay {
+  baseline_utilization?: number;
+  max_retries?: number;
 }
 
 export type LiveEvent = { t: number } & (
@@ -159,15 +169,18 @@ export function standsStill(mode: Mode): boolean {
   return mode === "paused" || mode === "finished";
 }
 
-/** Connect to the live simulation; one run per page visit. */
-export function useLiveRun() {
+/**
+ * Connect to the live simulation; one run per page visit. The query string is empty
+ * or `?replay=…`, which the server reads.
+ */
+export function useLiveRun(search: string) {
   const [state, dispatch] = useReducer(reduce, INITIAL);
   const socket = useRef<WebSocket | null>(null);
   const ackTimer = useRef(0);
 
   useEffect(() => {
     const scheme = location.protocol === "https:" ? "wss" : "ws";
-    const ws = new WebSocket(`${scheme}://${location.host}/ws/live`);
+    const ws = new WebSocket(`${scheme}://${location.host}/ws/live${search}`);
     socket.current = ws;
 
     // Render everything that lands in one frame together.
@@ -195,7 +208,7 @@ export function useLiveRun() {
       clearTimeout(ackTimer.current);
       ws.close();
     };
-  }, []);
+  }, [search]);
 
   const send = useCallback((command: Command) => {
     const ws = socket.current;

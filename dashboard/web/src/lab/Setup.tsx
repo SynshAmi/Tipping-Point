@@ -94,7 +94,11 @@ export function Setup({ dialog, settings, burst, onBurstChange, send }: Props) {
             Reset run
           </button>
         </div>
-        <p className="small">Goes back to 00:00 and waits. Policy, effects and speed stay as they are.</p>
+        <p className="small">
+          {settings.replay
+            ? "Goes back to 00:00 and waits, with the replay as it was loaded. Speed stays as it is."
+            : "Goes back to 00:00 and waits. Policy, effects and speed stay as they are."}
+        </p>
       </form>
     </dialog>
   );

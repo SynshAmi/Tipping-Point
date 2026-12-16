@@ -211,3 +211,12 @@ Format: decision · why · rejected alternatives.
 - **Result:** every series is identical. Nothing in the live path had to change.
 - **`policy_switch_at`:** `(time, new policy)`, off by default, and a process inside the engine. The live path calls `set_policy` between two steps instead, so the comparison covers two separate code paths. E4b now uses it, and `results/E4b.csv` and `E4c.csv` come out byte for byte the same.
 - **The past in Finished:** viewing it was limited to Manual, but reading back is most useful at the end of a run. The step controls now show in Finished too, without simulating past 20:00.
+
+### D38 — Findings page, and replays through the URL
+- **Numbers:** `/api/findings` reads the CSV and JSON files in `results/` and counts stuck runs per cell. Each cell carries the config of one of its runs, so the page knows no experiment settings. Which runs belong together comes from the experiment scripts.
+- **Replay in the URL:** `/?replay=<config>` opens the Lab, and the same text goes to `/ws/live`. Reload, the back button and a shared link work without storage. The server validates it and falls back to the default run with a message.
+- **Waits in Ready:** the burst and the policy switch are loaded, but nothing runs before Start. Reset restores the whole replay, including settings changed since, because a replay with other settings is no longer that run.
+- **Same verdict:** tests run the featured replays of 01 to 03 to the end of a batch run and compare the verdict with the engine. A mixed cell replays a run that did what most of its runs did.
+- **Softer than the drafts:** "retries alone", "can be enough" and "the range", because no_retry never got stuck, 2 s is enough only for deep cuts at 80% load, and the models bracket the boundary without hitting it.
+- **04 compares within a column:** E4 runs with all three effects and E4b with one, so the page says not to compare across.
+- **Rejected:** recovery time vs tasks shed for 04 (says nothing about rescue); running the batch engine on click (the Lab already gives the same numbers, see D37).

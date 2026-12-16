@@ -1,0 +1,295 @@
+/* Each finding: a band with the headline, then the figure next to its text. */
+
+.finding-band,
+.finding-body {
+  display: grid;
+  padding-inline: var(--side);
+}
+
+.finding-band {
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: 0 calc(var(--space) * 4);
+  padding-block: calc(var(--space) * 5) calc(var(--space) * 3);
+  background: var(--bg);
+  font: 400 var(--text-section) / 1.1 var(--font-display);
+  text-transform: uppercase;
+}
+
+.finding-band > * {
+  margin: 0;
+  font: inherit;
+}
+
+.finding-body {
+  grid-template-columns: minmax(0, 1fr) 320px;
+  gap: calc(var(--space) * 4) calc(var(--space) * 8);
+  padding-block: calc(var(--space) * 5) var(--section-padding);
+}
+
+.finding-text > p {
+  margin: 0;
+  font-size: 18px;
+}
+
+.replay-link {
+  display: inline-flex;
+  align-items: center;
+  min-height: 48px;
+  margin-top: var(--space);
+  font-weight: 600;
+  text-underline-offset: 4px;
+}
+
+.replay-link:hover {
+  text-decoration-thickness: 2px;
+}
+
+.finding-text details[open] .disclosure svg {
+  rotate: 180deg;
+}
+
+.method {
+  font-size: var(--text-small);
+}
+
+.method p {
+  margin: calc(var(--space) * 2) 0 0;
+  color: var(--ink-muted);
+}
+
+/* Figures: recovered runs in the strong color, stuck runs in lemon. */
+
+.share-table caption,
+.heatmap figcaption {
+  margin-bottom: calc(var(--space) * 2);
+  font-weight: 600;
+  text-align: left;
+}
+
+.share-table {
+  width: 100%;
+  border-collapse: collapse;
+  table-layout: fixed;
+}
+
+.share-table th,
+.share-table td {
+  padding: var(--space) 0 var(--space) calc(var(--space) * 2);
+  font-size: var(--text-small);
+  font-weight: 400;
+  line-height: 1.4;
+  text-align: left;
+}
+
+.share-table tr > :first-child {
+  width: 26%;
+  padding-left: 0;
+}
+
+.share-table thead th {
+  color: var(--ink-muted);
+  vertical-align: bottom;
+}
+
+.share-table tbody tr {
+  border-top: 1px solid var(--rule);
+}
+
+.share-table a {
+  display: block;
+  text-decoration: none;
+}
+
+.share-table a:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.share-bar {
+  display: block;
+  height: 24px;
+  margin-bottom: calc(var(--space) / 2);
+  border: 1px solid var(--ink);
+  background: var(--strong);
+}
+
+.share-bar span {
+  display: block;
+  height: 100%;
+  background: var(--accent);
+}
+
+.not-run {
+  color: var(--ink-muted);
+}
+
+.heatmap {
+  margin: 0;
+}
+
+.axis-title {
+  margin: 0 0 var(--space);
+  color: var(--ink-muted);
+  font-size: var(--text-label);
+}
+
+.heatmap-grid {
+  display: grid;
+  grid-template-columns: auto minmax(0, 1fr);
+  gap: var(--space);
+}
+
+.heatmap-grid ol {
+  display: grid;
+  margin: 0;
+  padding: 0;
+  color: var(--ink-muted);
+  font-size: var(--text-label);
+  list-style: none;
+}
+
+.y-axis {
+  align-items: center;
+  text-align: right;
+}
+
+.x-axis {
+  grid-column: 2;
+  grid-auto-flow: column;
+  grid-auto-columns: minmax(0, 1fr);
+  text-align: center;
+}
+
+.x-title {
+  margin: 0;
+  text-align: right;
+}
+
+.heatmap-plot {
+  position: relative;
+  height: 384px;
+}
+
+.heatmap-plot svg {
+  display: block;
+  width: 100%;
+  height: 100%;
+  border: 1px solid var(--ink);
+}
+
+/* The cell outline shows the focus. */
+.heatmap-plot a:focus-visible {
+  outline: none;
+}
+
+.heat {
+  fill: color-mix(in oklab, var(--accent) var(--stuck), var(--strong));
+  stroke: var(--panel);
+  stroke-width: 1px;
+  vector-effect: non-scaling-stroke;
+}
+
+/* Pale with a navy edge, to stand out on both ends of the scale in both themes. */
+.cased-line path {
+  fill: none;
+  stroke: #eaf3fc;
+  stroke-width: 4px;
+  vector-effect: non-scaling-stroke;
+  pointer-events: none;
+}
+
+.cased-line .casing {
+  stroke: var(--on-accent);
+  stroke-width: 8px;
+}
+
+.cased-line[data-dashed="true"] path:not(.casing) {
+  stroke-dasharray: 10 6;
+}
+
+.heatmap .chart-tooltip {
+  position: absolute;
+  width: max-content;
+  max-width: 100%;
+  pointer-events: none;
+}
+
+.legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: var(--space) calc(var(--space) * 4);
+  margin: calc(var(--space) * 2) 0 0;
+  padding: 0;
+  font-size: var(--text-small);
+  list-style: none;
+}
+
+.legend li {
+  display: flex;
+  align-items: center;
+  white-space: nowrap;
+  gap: var(--space);
+}
+
+.legend svg {
+  width: 40px;
+  height: 16px;
+}
+
+.legend .scale {
+  width: 120px;
+  border: 1px solid var(--ink);
+}
+
+@media (max-width: 1000px) {
+  .finding-body {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .finding-text {
+    max-width: var(--prose-width);
+  }
+}
+
+@media (max-width: 640px) {
+  .finding-band {
+    grid-template-columns: minmax(0, 1fr);
+  }
+
+  .heatmap-plot {
+    height: 320px;
+  }
+
+  .legend .scale {
+    width: 48px;
+  }
+
+  /* The row label gets its own line, so the bars keep their width. */
+  .share-table tr {
+    display: flex;
+    flex-wrap: wrap;
+    gap: 0 var(--space);
+  }
+
+  .share-table tbody tr {
+    padding-block: var(--space);
+  }
+
+  .share-table tr > * {
+    flex: 1 1 0;
+    min-width: 0;
+    padding: 0 0 calc(var(--space) / 2);
+  }
+
+  .share-table thead th {
+    font-size: var(--text-label);
+  }
+
+  .share-table thead td {
+    display: none;
+  }
+
+  .share-table tbody tr > :first-child {
+    flex-basis: 100%;
+  }
+}

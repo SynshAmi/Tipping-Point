@@ -66,7 +66,7 @@ A full-width hero band on `--bg`, then the controls and Details on `--panel`. Th
 
 **Hero band:**
 1. Top left, the status word: `READY.` / `HEALTHY.` / `DEGRADED.` / `STUCK.`
-2. Top right, three context labels: policy, active toggles, burst settings. Read-only.
+2. Top right, three context labels: policy, active toggles, burst settings. Read-only. A replay adds its seed, its scheduled policy change, and its load and max retries when they vary.
 3. Under the word, an 8px goodput bar and one line: "15.9 tasks/s · 98% of normal · burst ended 42 s ago". The last part appears after a burst. The bar, both numbers and the status rule use the same 30 s goodput (D33, D35). The bar stops at 100%.
 4. The goodput chart, as wide as the content, 40% of the window height, directly on the band.
 
@@ -100,17 +100,22 @@ Toggle notes must match `provider.py`. Times are shown as mm:ss of simulated tim
 
 ### 2. Findings
 One scrolling page, numbered `01 — 04`. Each finding is a full-width section:
-- Section headline (Anton), one figure, one plain sentence, `Replay in lab →`.
-- Methods and raw numbers behind **How we measured**.
+- Section headline (Anton) on a `--bg` band, then one figure next to one or two plain sentences and `Replay in lab →`. One column up to 1000px.
+- Config, seeds and number of runs behind **How we measured**.
 
-| # | Headline (draft) | Figure | Source |
+| # | Headline | Figure | Source |
 |---|---|---|---|
-| 01 | RETRIES DON'T BREAK IT. | Isolation by sustaining effect | E3 |
-| 02 | TWO SECONDS IS ENOUGH. | Tipping heatmap; hover = numbers, click = replay | E2 |
-| 03 | WE CAN PREDICT IT. | Heatmap with both model boundaries drawn | E2b–E2d |
-| 04 | A BUDGET FIXES IT. | Recovery time vs tasks shed per policy | E4 |
+| 01 | RETRIES ALONE DON'T BREAK IT. | Stuck runs per sustaining effect and policy | E3, E1 |
+| 02 | TWO SECONDS CAN BE ENOUGH. | Heatmap: burst duration × capacity left | E2 |
+| 03 | WE CAN PREDICT THE RANGE. | Heatmap: load × max retries, with both model boundaries | E2b–E2d |
+| 04 | PREVENTING IS NOT RESCUING. | Stuck runs per policy: in place before the burst, or switched to while stuck | E4, E4b |
 
-Headlines are drafts; final copy must match `EXPERIMENTS.md` exactly.
+Copy must match `EXPERIMENTS.md`; `tests/test_findings.py` checks the claims against the data.
+
+- Figures: `--strong` = recovered, lemon = stuck, with the steps in between for a share of runs. Tables also print the count ("3 of 5"), and a missing combination says "Not run".
+- Every cell is a link that replays one of its runs. Hover or focus shows the numbers; arrow keys move between heatmap cells.
+- Model boundaries: a pale line with a navy edge, solid for the simple formula and dashed for the fluid model.
+- A replay opens the Lab in Ready and never starts by itself. Reset brings the replay back as it was loaded; the Lab link in the nav opens the default run.
 
 ### 3. How it works
 Editorial reading page: the feedback loop diagram (agents → provider → 429 → retries → quota), model assumptions, research basis with links, limitations. Prose on `--panel`, 640px column.

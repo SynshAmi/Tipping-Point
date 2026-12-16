@@ -34,3 +34,53 @@ button {
   clip-path: inset(50%);
   white-space: nowrap;
 }
+
+/* Used by more than one page */
+
+.chart-tooltip {
+  padding: var(--space) calc(var(--space) * 1.5);
+  border: 1px solid var(--ink-muted);
+  background: var(--panel);
+  font-size: var(--text-small);
+}
+
+.small {
+  margin: var(--space) 0 0;
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+}
+
+.disclosure {
+  display: inline-flex;
+  align-items: center;
+  gap: var(--space);
+  min-height: 48px;
+  padding: 0;
+  border: 0;
+  background: none;
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.disclosure:hover {
+  text-decoration: underline;
+  text-underline-offset: 4px;
+}
+
+.detail-list {
+  margin: 0;
+}
+
+.detail-list > div {
+  display: flex;
+  justify-content: space-between;
+  gap: calc(var(--space) * 3);
+  padding: var(--space) 0;
+  border-top: 1px solid var(--rule);
+}
+
+.detail-list dd {
+  margin: 0;
+  font-weight: 600;
+  text-align: right;
+}

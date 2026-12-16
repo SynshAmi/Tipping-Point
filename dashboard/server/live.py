@@ -29,11 +29,12 @@ class LiveRun:
     """Steps a simulation in 1 s ticks and applies controls between ticks.
 
     A new run has already simulated warmup and the first baseline window. Every time
-    it reports counts from there (the visible clock); `now` is engine time.
+    it reports counts from there (the visible clock); `now` is engine time. A burst in
+    the config waits at visible 0, like one injected before the start.
     """
 
     def __init__(self, config: Config) -> None:
-        self._sim = Simulation(config)
+        self._sim = Simulation(replace(config, burst_enabled=False))
         self.config = self._sim.config
         self.now = 0
 
@@ -57,6 +58,8 @@ class LiveRun:
             self._advance()
         self._baseline = self._goodput(int(config.baseline_window_s))
         self._cooldowns_seen = self._sim.provider.cooldown_triggers
+        if config.burst_enabled:
+            self.inject_burst(config.burst_capacity_fraction, config.burst_duration_s)
 
     @property
     def t(self) -> int:
@@ -80,7 +83,17 @@ class LiveRun:
             "burst_fraction": cfg.burst_capacity_fraction,
             "burst_duration_s": cfg.burst_duration_s,
             "burst_pending": any(e["type"] == "burst_start" for e in self._events),
+            "scheduled_switch": self._scheduled_switch(),
         }
+
+    def _scheduled_switch(self) -> dict[str, Any] | None:
+        """The policy change the engine still has to make, on the visible clock."""
+        if self.config.policy_switch_at is None:
+            return None
+        time_s, policy = self.config.policy_switch_at
+        if time_s < self.now:
+            return None
+        return {"t": time_s - self._start_s, "policy": policy}
 
     def set_policy(self, name: str) -> None:
         self._sim.set_policy(name)
@@ -111,6 +124,9 @@ class LiveRun:
 
     def step(self) -> dict[str, Any]:
         """Advance one second and return its tick."""
+        switch = self._scheduled_switch()
+        if switch is not None and switch["t"] == self.t:
+            self._add_event("policy_switch", policy=switch["policy"])
         self._advance()
         self._update_status()
         self._update_recovery()

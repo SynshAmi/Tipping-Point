@@ -1,5 +1,5 @@
 import type { ReactNode } from "react";
-import { percent, POLICIES, TOGGLES } from "./labels";
+import { clock, percent, POLICIES, TOGGLES } from "./labels";
 import type { Burst } from "./Setup";
 import type { LiveEvent, LiveState, Settings, Status, Tick } from "./useLiveRun";
 
@@ -20,6 +20,7 @@ interface Props {
 /** The band with the verdict and its evidence. */
 export function Hero({ state, settings, burst, tick, events, children }: Props) {
   const { status, baseline, goodput_ratio: ratio } = tick;
+  const { scheduled_switch: scheduled, replay } = settings;
   const note = burstNote(state, tick, events);
 
   return (
@@ -46,10 +47,21 @@ export function Hero({ state, settings, burst, tick, events, children }: Props) 
         </div>
         <ul className="context" aria-label="Current setup">
           <li>{POLICIES[settings.policy]}</li>
+          {scheduled && (
+            <li>
+              {POLICIES[scheduled.policy]} from {clock(scheduled.t)}
+            </li>
+          )}
           <li>{activeEffects(settings.toggles)}</li>
           <li>
             Burst {percent(burst.fraction)} capacity · {burst.duration} s
           </li>
+          {replay?.baseline_utilization !== undefined && (
+            <li>
+              Load {percent(replay.baseline_utilization)} · Max retries {replay.max_retries}
+            </li>
+          )}
+          {replay && <li>Replay · Seed {settings.seed}</li>}
         </ul>
       </div>
       {children}
