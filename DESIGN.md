@@ -17,14 +17,15 @@ Two strong bases + one pattern-breaking accent.
 | `--bg` | `#62A7EA` glacier | `#0C1B48` navy | Nav and hero band |
 | `--panel` | `#EAF3FC` | `#102457` | Reading surfaces, charts, controls |
 | `--ink` | `#0C1B48` | `#CFE3F7` | Text, healthy lines |
-| `--ink-muted` | `#2E4475` | `#8DB3DE` | Secondary text, baselines |
+| `--ink-muted` | `#2E4475` | `#8DB3DE` | Secondary text, baselines. Only on `--panel` |
 | `--rule` | `#0C1B48` at 20% | `#CFE3F7` at 18% | Hairline dividers |
 | `--accent` | `#F2EA1E` lemon | `#F2EA1E` lemon | Failure only |
 | `--on-accent` | `#0C1B48` | `#0C1B48` | Text on lemon |
 
 Rules:
-- Lemon is used as **large type, fills and bands** in light mode (thin lemon lines vanish on light surfaces). In dark mode lemon may also be a line.
-- Small text is never lemon. Use navy text on a lemon fill instead.
+- **Light mode:** lemon never as text or thin line on glacier or panel. Failure text = navy on a lemon fill block (highlighter).
+- **Dark mode:** lemon text on navy allowed.
+- `--ink-muted` only on `--panel`, never on `--bg`.
 - No pure black or white. No gradients, glows, shadows or glass.
 - Status is never color-only: the word (HEALTHY / DEGRADED / STUCK) carries the meaning.
 
@@ -50,12 +51,12 @@ Rules:
 
 ### 1. Lab (home)
 Visible immediately, nothing else:
-1. Status headline: `HEALTHY.` (ink) → `DEGRADED.` → `STUCK.` (lemon), with one caption below ("Burst ended 42 s ago").
+1. Status headline: `HEALTHY.` (ink) → `DEGRADED.` → `STUCK.` (failure text, see Color), with one caption below ("Burst ended 42 s ago").
 2. One hero number: goodput (tasks/s) vs baseline.
 3. One chart: goodput over time, baseline dashed, burst window as a lemon band, stuck period marked.
 4. Two controls: policy select and the `Inject burst` button (lemon fill, the only filled button on the page).
 
-Behind **Details** (expands below the chart): 429 rate, retry amplification, wasted requests, recovery time, load-vs-capacity chart, last 5 events.
+Behind **Details** (expands below the chart): 429 rate, retry amplification, wasted requests, time since burst end, whether the research definition of metastable is met, load-vs-capacity chart, last 5 events.
 Behind **Setup** (side panel on desktop, bottom sheet on mobile): sustaining-effect toggles, burst size and duration, speed (1×/5×/20×), seed, reset.
 
 A narrow side column next to the headline shows current context in labels: policy, active toggles, burst. Read-only.
@@ -111,6 +112,6 @@ Light and dark swap the two bases (glacier ↔ navy); lemon stays. Toggle sits i
 - Status headline scales down but stays the largest element.
 
 ## Accessibility
-- Text contrast ≥ 4.5:1 (lemon never carries small text).
+- Text contrast ≥ 4.5:1 in both themes.
 - Visible focus states. All controls keyboard-reachable.
 - Charts have a one-line text summary for screen readers.

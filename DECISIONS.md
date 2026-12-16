@@ -105,7 +105,7 @@ Format: decision · why · rejected alternatives.
 
 ### D26 — How MVP definitions apply to a live run
 - **Why:** MVP definitions describe a finished run; a live run needs a status every second.
-- **Status:** `degraded` from burst start until recovered (MVP definition), or when rolling goodput falls below 50% of baseline; `stuck` when still not recovered 300 s after burst end; otherwise `healthy`. A stuck run can become healthy again, e.g. after a policy switch. Batch `metastable` is unchanged.
+- **Status (superseded by D28):** `degraded` from burst start until recovered (MVP definition), or when rolling goodput falls below 50% of baseline; `stuck` when still not recovered 300 s after burst end; otherwise `healthy`. A stuck run can become healthy again, e.g. after a policy switch. Batch `metastable` is unchanged.
 - **Baseline:** 60 s before the burst. If those 60 s were not healthy, the previous baseline is kept, so a second burst during an outage is not compared with the outage.
 - **Ratios:** 429 rate, amplification and wasted request share cover the last 10 s. 429 rate and wasted share divide by requests whose outcome was decided in the window, so they stay between 0 and 1. They are not comparable with the whole-run values in `EXPERIMENTS.md`.
 - **Start:** warmup and the first baseline window (120 s) are sent at once, unpaced, so every burst has a valid baseline. Live runs last 1,200 s.
@@ -117,3 +117,18 @@ Format: decision · why · rejected alternatives.
 - **Theme:** follows the system setting until the viewer uses the toggle, then that choice is remembered.
 - **Nav text uses `--ink`:** `--ink-muted` on the light `--bg` has a contrast of 3.7:1, below the 4.5:1 that `DESIGN.md` requires.
 - **Rejected:** a UI kit (`DESIGN.md` defines its own look).
+
+### D28 — Live status rule
+- **Why:** waiting 300 s to say STUCK makes the demo slow and hides what the chart already shows. Replaces the status part of D26.
+- **HEALTHY:** rolling 10 s goodput at or above 90% of baseline.
+- **DEGRADED:** below 90%, during a burst or less than 30 s (simulated) after it ends.
+- **STUCK:** below 50% of baseline for at least 30 s in a row, counted from burst end at the earliest.
+- **Between the rules:** 50–90% more than 30 s after a burst is DEGRADED if the run has not been healthy since that burst.
+- **Noise:** once a run is healthy and no burst is near, it stays HEALTHY until goodput falls below 50%. Without a burst, random arrivals alone put the rolling value below 90% for 7–16% of the time (4 seeds, 480 s each, lowest 74%), so the status would flicker.
+- **`metastable_confirmed`:** separate flag, true when the research definition (not recovered within 300 s of burst end) is met. It stays true until the next burst or reset, and is shown only in Details.
+- **Rejected:** showing STUCK and the research definition as the same thing.
+
+### D29 — Live defaults
+- **What:** `failed_costs_quota` on, `sdk_default` policy, burst preset 0.2 capacity for 10 s. Batch defaults in `Config` are unchanged.
+- **Why:** matches OpenAI's documented behavior that failed requests count toward rate limits. With these settings the run stayed metastable in 11 of 11 seeds tried (42 and 1–10), so the first click shows the failure.
+- **Rejected:** all toggles off (the burst recovers by itself, so there is nothing to rescue).

@@ -26,6 +26,8 @@
   --ink: #0c1b48;
   --ink-muted: #2e4475;
   --rule: rgb(12 27 72 / 20%);
+  --failure-text: var(--on-accent);
+  --failure-fill: var(--accent);
 }
 
 :root[data-theme="dark"] {
@@ -35,4 +37,6 @@
   --ink: #cfe3f7;
   --ink-muted: #8db3de;
   --rule: rgb(207 227 247 / 18%);
+  --failure-text: var(--accent);
+  --failure-fill: transparent;
 }

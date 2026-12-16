@@ -3,7 +3,8 @@
 import pytest
 
 from tippingpoint.config import Config
-from tippingpoint.engine import Simulation, run_simulation
+from tippingpoint.engine import PolicyHolder, Simulation, run_simulation
+from tippingpoint.policies import AdmissionControl, SdkDefault
 
 FCQ = {"failed_costs_quota": True}
 
@@ -39,6 +40,69 @@ def test_overlapping_burst_is_rejected() -> None:
         sim.start_burst(0.5, 5.0)
     sim.run_until(40.0)
     sim.start_burst(0.5, 5.0)
+
+
+class _RecordingPolicy:
+    """Returns fixed answers and records every call."""
+
+    def __init__(self, admits: bool, delay: float) -> None:
+        self.admits = admits
+        self.delay = delay
+        self.calls: list[tuple] = []
+
+    def admit(self, now: float) -> bool:
+        self.calls.append(("admit", now))
+        return self.admits
+
+    def next_delay(
+        self, attempt: int, now: float, retry_after: float | None
+    ) -> float | None:
+        self.calls.append(("next_delay", attempt, now, retry_after))
+        return self.delay
+
+    def on_result(self, success: bool, now: float) -> None:
+        self.calls.append(("on_result", success, now))
+
+
+def test_policy_holder_forwards_every_call_to_the_current_policy() -> None:
+    first = _RecordingPolicy(admits=True, delay=1.0)
+    second = _RecordingPolicy(admits=False, delay=2.0)
+    holder = PolicyHolder(first)
+    assert holder.admit(1.0) is True
+
+    holder.current = second
+    assert holder.admit(2.0) is False
+    assert holder.next_delay(3, 2.5, 5.0) == 2.0
+    holder.on_result(False, 3.0)
+
+    assert first.calls == [("admit", 1.0)]
+    assert second.calls == [
+        ("admit", 2.0),
+        ("next_delay", 3, 2.5, 5.0),
+        ("on_result", False, 3.0),
+    ]
+
+
+def test_swapped_in_admission_control_sheds_using_its_own_rng_stream() -> None:
+    sim = Simulation(Config(**FCQ))
+    streams = sim._streams
+    sim.run_until(210.0)
+    assert isinstance(sim._policy.current, SdkDefault)
+    states = {name: rng.bit_generator.state for name, rng in streams.items()}
+
+    sim.set_policy("admission_control")
+    policy = sim._policy.current
+    assert isinstance(policy, AdmissionControl)
+    assert policy._rng is streams["admission_control"]
+    sim.run_until(260.0)
+
+    # on_result reached it (it saw 429s) and admit used it (tasks were shed).
+    assert sum(sim.metrics.tasks_shed) > 0
+    assert streams["admission_control"].bit_generator.state != (
+        states["admission_control"]
+    )
+    for other in ("backoff_jitter", "provider_jitter"):
+        assert streams[other].bit_generator.state == states[other]
 
 
 def test_policy_switch_takes_effect_mid_run() -> None:

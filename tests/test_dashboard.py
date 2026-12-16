@@ -20,10 +20,12 @@ TICK_FIELDS = {
     "requests_sent",
     "requests_accepted",
     "requests_rejected",
+    "capacity",
     "rate_429",
     "amplification",
     "wasted_request_share",
     "status",
+    "metastable_confirmed",
     "seconds_since_burst_end",
     "events",
 }
@@ -43,9 +45,30 @@ def _event_types(ticks: list[dict[str, Any]]) -> list[str]:
     return [e["type"] for tick in ticks for e in tick["events"]]
 
 
-def test_live_status_matches_batch_definitions() -> None:
+def _run_without_quota_effect() -> LiveRun:
     run = LiveRun(live_config())
-    run.set_toggle("failed_costs_quota", True)
+    run.set_toggle("failed_costs_quota", False)
+    return run
+
+
+def test_live_defaults_get_stuck_within_a_minute() -> None:
+    run = LiveRun(live_config())
+    settings = run.describe()
+    assert settings["policy"] == "sdk_default"
+    assert settings["toggles"] == {
+        "failed_costs_quota": True,
+        "key_cooldown": False,
+        "context_inflation": False,
+    }
+    assert (settings["burst_fraction"], settings["burst_duration_s"]) == (0.2, 10.0)
+
+    _steps(run, 120)
+    run.inject_burst(settings["burst_fraction"], settings["burst_duration_s"])
+    assert _steps(run, 180)[-1]["status"] == "stuck"
+
+
+def test_live_goodput_and_metastable_flag_match_batch() -> None:
+    run = LiveRun(live_config())
     ticks = _steps(run, 120)
     run.inject_burst(0.2, 30.0)
     ticks += _steps(run, 600)
@@ -55,48 +78,81 @@ def test_live_status_matches_batch_definitions() -> None:
     assert [t["goodput"] for t in ticks] == batch["series"]["rolling_goodput"]
     assert ticks[-1]["baseline"] == batch["summary"]["baseline_goodput"]
 
-    statuses = {tick["t"]: tick["status"] for tick in ticks}
-    assert statuses[119] == "healthy"
-    assert statuses[120] == "degraded"
-    # Burst ends at 150 s; stuck once 300 s have passed, at the end of bucket 449.
-    assert statuses[448] == "degraded"
-    assert statuses[449] == "stuck"
+    # Burst ends at 150 s; bucket t ends at t + 1.
+    confirmed = [tick["t"] for tick in ticks if tick["metastable_confirmed"]]
+    assert confirmed == list(range(449, 600))
     assert _event_types(ticks) == ["burst_start", "burst_end"]
+    capacity = [tick["capacity"] for tick in ticks]
+    assert capacity[119:151] == [100.0] + [20.0] * 30 + [100.0]
+
+
+def test_live_status_thresholds() -> None:
+    """D28, driven with made-up goodput so each boundary is exact."""
+    run = LiveRun(live_config())
+    _steps(run, 120)
+    run._baseline = 10.0
+
+    def status_at(now: int, goodput: float) -> str:
+        run.now = now
+        run._update_status(goodput)
+        return run._status
+
+    assert status_at(121, 8.9) == "healthy"  # noise: no burst yet
+    run.now = 130
+    run.inject_burst(0.2, 10.0)  # ends at 140
+    run._baseline = 10.0  # injecting measured it again
+    assert status_at(131, 9.0) == "healthy"
+    assert status_at(132, 8.9) == "degraded"
+    assert status_at(135, 4.9) == "degraded"
+    assert status_at(169, 4.9) == "degraded"
+    assert status_at(170, 4.9) == "stuck"
+    assert status_at(171, 5.0) == "degraded"  # climbing back, not healthy yet
+    assert status_at(172, 4.9) == "degraded"  # the 30 s start again
+    assert status_at(202, 4.9) == "stuck"
+    assert status_at(203, 9.0) == "healthy"
+    assert status_at(204, 8.0) == "healthy"  # noise: long after the burst
+    assert status_at(205, 4.9) == "degraded"
+
+
+def test_healthy_run_does_not_flicker() -> None:
+    run = LiveRun(live_config())
+    assert {tick["status"] for tick in _steps(run, 600)} == {"healthy"}
 
 
 def test_live_recovery_time_matches_batch() -> None:
-    run = LiveRun(live_config())
+    run = _run_without_quota_effect()
     _steps(run, 120)
     run.inject_burst(0.2, 30.0)
     ticks = _steps(run, 600)
 
     batch = run_simulation(Config())
-    recovered = next(t for t in ticks if t["status"] == "healthy")
+    down = next(i for i, t in enumerate(ticks) if t["status"] == "degraded")
+    recovered = next(t for t in ticks[down:] if t["status"] == "healthy")
     assert recovered["seconds_since_burst_end"] == batch["summary"]["recovery_time_s"]
+    assert not any(t["metastable_confirmed"] for t in ticks)
 
 
 def test_policy_switch_rescues_stuck_run_and_is_reported() -> None:
     run = LiveRun(live_config())
-    run.set_toggle("failed_costs_quota", True)
     _steps(run, 120)
-    run.inject_burst(0.2, 30.0)
-    assert _steps(run, 460)[-1]["status"] == "stuck"
+    run.inject_burst(0.2, 10.0)
+    assert _steps(run, 180)[-1]["status"] == "stuck"
     run.set_policy("retry_budget")
-    ticks = _steps(run, 560)
+    ticks = _steps(run, 280)
     assert ticks[-1]["status"] == "healthy"
     assert _event_types(ticks) == ["policy_switch"]
 
 
 def test_burst_while_stuck_keeps_the_healthy_baseline() -> None:
     run = LiveRun(live_config())
-    run.set_toggle("failed_costs_quota", True)
     _steps(run, 120)
     run.inject_burst(0.2, 30.0)
     baseline = _steps(run, 460)[-1]["baseline"]
     run.inject_burst(0.2, 30.0)
-    last = _steps(run, 520)[-1]
-    assert last["baseline"] == baseline
-    assert last["status"] == "degraded"
+    ticks = _steps(run, 520)
+    assert ticks[-1]["baseline"] == baseline
+    # The 30 s count restarts when the second burst ends at 490 s.
+    assert [t["status"] for t in ticks[-2:]] == ["degraded", "stuck"]
 
 
 def test_cooldown_trigger_is_reported() -> None:
@@ -111,11 +167,15 @@ def test_websocket_inject_burst_reaches_stuck(client: TestClient) -> None:
     with client.websocket_connect("/ws/live") as ws:
         start = ws.receive_json()
         assert start["type"] == "start"
-        assert start["toggles"]["failed_costs_quota"] is False
 
         ws.send_json({"type": "set_speed", "speed": 20})
-        ws.send_json({"type": "set_toggle", "name": "failed_costs_quota", "value": True})
-        ws.send_json({"type": "inject_burst", "fraction": 0.2, "duration": 30})
+        ws.send_json(
+            {
+                "type": "inject_burst",
+                "fraction": start["burst_fraction"],
+                "duration": start["burst_duration_s"],
+            }
+        )
 
         statuses = []
         while "stuck" not in statuses:

@@ -26,6 +26,12 @@ button {
   outline-offset: 2px;
 }
 
+/* Light: navy on a lemon block. Dark: lemon text. */
+.failure {
+  background: var(--failure-fill);
+  color: var(--failure-text);
+}
+
 .visually-hidden {
   position: absolute;
   width: 1px;
