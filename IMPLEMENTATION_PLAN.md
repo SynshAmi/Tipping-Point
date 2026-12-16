@@ -67,7 +67,7 @@ gateway/        (Stage 3)
 **Done:** E2–E4 logged.
 
 ### Phase 6 — Dashboard
-**Status:** Next (Claude Code)
+**Status:** Done (merged to main)
 - 6.1 Create `DESIGN.md` from your design references. [You + Claude]
 - 6.2 FastAPI + WebSocket streaming the sim live; controls: inject burst, switch policy, toggles, speed, seed. [Carbon]
 - 6.3 Frontend: live goodput, load vs capacity, 429 rate, status badge. [Carbon]
@@ -82,7 +82,7 @@ gateway/        (Stage 3)
 ## Stage 3 — Real-world validation (+2–3 days)
 
 ### Phase 7 — Real HTTP
-**Status:** Not started
+**Status:** Next
 - 7.1 FastAPI mock provider (OpenAI format) reusing the provider logic, wall-clock time. [Carbon]
 - 7.2 Load generator using the official OpenAI Python SDK (`base_url` → mock). [Carbon]
 - 7.3 **E5:** sim vs real for 3–4 configs. Tolerance ±20%. [Carbon]
