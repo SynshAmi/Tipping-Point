@@ -43,6 +43,7 @@ function Isolation({ config, isolation }: FindingsData) {
       headline="Retries alone don’t break it."
       sentence="Retries alone never kept the system stuck. Charging quota for rejected requests did every time, and a key cooldown did most of the time."
       replay={isolation.replay}
+      replayLabel="Replay: SDK default with failed requests costing quota"
       method={
         <Method
           facts={[
@@ -90,6 +91,7 @@ function Tipping({ config, tipping }: FindingsData) {
         "Milder bursts had to last longer."
       }
       replay={tipping.replay}
+      replayLabel={`Replay: ${duration}\u00a0s burst at ${percent(fraction)} capacity`}
       method={
         <Method
           facts={[
@@ -129,6 +131,7 @@ function Prediction({ config, boundary }: FindingsData) {
       headline="We can predict the range."
       sentence="The simple formula warns too early and the fluid model too late. The measured tipping point falls between the two."
       replay={boundary.replay}
+      replayLabel={`Replay: ${percent(boundary.replay.baseline_utilization ?? 0.7)} load, max retries ${boundary.replay.max_retries ?? 2}`}
       method={
         <Method
           facts={[
@@ -185,6 +188,7 @@ function Policies({ config, policies }: FindingsData) {
         `but, with a fixed Retry-After of ${config.retry_after_s}\u00a0s, never rescued a stuck system.`
       }
       replay={policies.replay}
+      replayLabel="Replay: stuck on SDK default → switch to retry budget"
       method={
         <Method
           facts={[
@@ -227,6 +231,9 @@ function Policies({ config, policies }: FindingsData) {
           ["rescue", "Rescuing: switched to while stuck"],
         ]}
         cellAt={(policy, test) => cells.find((c) => c.policy === policy && c.test === test)}
+        emptyLabel={(policy, test) =>
+          policy === "sdk_default" && test === "rescue" ? "Starting policy" : "Not run"
+        }
       />
     </Finding>
   );
@@ -237,12 +244,13 @@ interface FindingProps {
   headline: string;
   sentence: string;
   replay: Replay;
+  replayLabel: string;
   method: ReactNode;
   /** The figure. */
   children: ReactNode;
 }
 
-function Finding({ number, headline, sentence, replay, method, children }: FindingProps) {
+function Finding({ number, headline, sentence, replay, replayLabel, method, children }: FindingProps) {
   const id = `finding-${number}`;
   return (
     <section aria-labelledby={id}>
@@ -255,8 +263,9 @@ function Finding({ number, headline, sentence, replay, method, children }: Findi
         <div className="finding-text">
           <p>{sentence}</p>
           <Link className="replay-link" to={labPath(replay)}>
-            Replay in lab →
+            {replayLabel} →
           </Link>
+          <p className="small">or click any cell to replay that case.</p>
           <details>
             <summary className="disclosure">
               How we measured

@@ -251,3 +251,9 @@ Format: decision · why · rejected alternatives.
 ### D45 — Gateway uses `httpx2==2.18.1`
 - **Decision:** `gateway` uses `httpx2.AsyncClient` (`httpx2==2.18.1` pinned in `pyproject.toml`) instead of `httpx.AsyncClient`.
 - **Why:** In our 50 s reproducer (`sdk_default`, `failed_costs_quota=True`, `0.2 × 10 s` burst), `gateway` with `httpx` stalled upstream connections during the post-burst retry wave (`299` completed, `2` failed, `req_in_flight=502`), whereas direct `realhttp -> mock` (`283` completed, `191` failed, `req_in_flight=2`) and `gateway` with `httpx2` (`283` completed, `190` failed, `req_in_flight=2`) did not stall. This is an observation of our setup, not a general claim about `httpx`.
+
+### D47 — Featured Findings replay cases
+- **01 (Isolation):** `policy="sdk_default"`, `failed_costs_quota=True`, `seed=1` ("Replay: SDK default with failed requests costing quota").
+- **02 (Tipping):** `policy="sdk_default"`, `failed_costs_quota=True`, `burst_capacity_fraction=0.1`, `burst_duration_s=2.0`, `seed=1` ("Replay: 2 s burst at 10% capacity").
+- **03 (Prediction):** `policy="sdk_default"`, `failed_costs_quota=True`, `baseline_utilization=0.7`, `max_retries=2`, `seed=1` ("Replay: 70% load, max retries 2").
+- **04 (Policies):** `policy="sdk_default"`, `failed_costs_quota=True`, `policy_switch_at=[90, "retry_budget"]`, `seed=1` ("Replay: stuck on SDK default → switch to retry budget").

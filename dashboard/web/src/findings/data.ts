@@ -4,6 +4,8 @@
 export interface Replay {
   seed: number;
   policy: string;
+  baseline_utilization?: number;
+  max_retries?: number;
 }
 
 /** How many of the runs with one setup stayed stuck, and one of them to replay. */

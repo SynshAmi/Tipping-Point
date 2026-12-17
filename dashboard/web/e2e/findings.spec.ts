@@ -64,7 +64,7 @@ for (const { headline, policy, labels } of [
   },
 ]) {
   test(`"${headline}" replays in the Lab, waiting in Ready`, async ({ page }) => {
-    await finding(page, headline).getByRole("link", { name: "Replay in lab →" }).click();
+    await finding(page, headline).getByRole("link", { name: /^Replay:/ }).click();
     await expectReplayReady(page, policy, labels);
   });
 }
@@ -89,7 +89,7 @@ test("arrow keys move between heatmap cells", async ({ page }) => {
 });
 
 test("a replay runs its scheduled switch, and reset brings it back", async ({ page }) => {
-  await finding(page, "Preventing").getByRole("link", { name: "Replay in lab →" }).click();
+  await finding(page, "Preventing").getByRole("link", { name: /^Replay:/ }).click();
   await page.locator(".main-button").click();
   await page.getByRole("button", { name: "20×" }).click();
   await expect(page.locator("#policy")).toHaveValue("retry_budget", { timeout: 20_000 });
@@ -100,7 +100,7 @@ test("a replay runs its scheduled switch, and reset brings it back", async ({ pa
 });
 
 test("the Lab link leaves the replay", async ({ page }) => {
-  await finding(page, "Two seconds").getByRole("link", { name: "Replay in lab →" }).click();
+  await finding(page, "Two seconds").getByRole("link", { name: /^Replay:/ }).click();
   await expect(context(page).filter({ hasText: "Replay" })).toHaveCount(1);
   await page.getByRole("link", { name: "Lab", exact: true }).click();
   await expect(page.locator(".main-button")).toHaveText("Start");

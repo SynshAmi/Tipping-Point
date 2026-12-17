@@ -30,7 +30,9 @@ test("feedback loop diagram renders", async ({ page }) => {
     "Provider rate limit",
     "429 rejected",
     "Retries",
-    "More retries",
+    "Rejected requests",
+    "Fewer requests",
+    "Sustaining loop",
   ]);
 });
 
