@@ -205,11 +205,16 @@ class AdmissionControl(SdkDefault):
         rng: np.random.Generator,
         max_retries: int = 2,
         window_s: float = 10.0,
+        cap: float | None = None,
+        capacity_tasks_per_s: float | None = None,
     ) -> None:
         super().__init__(max_retries=max_retries)
         self._rng = rng
         self._window_s = window_s
+        self._cap = cap
+        self._capacity_tasks_per_s = capacity_tasks_per_s
         self._results: deque[tuple[float, bool]] = deque()
+        self._admitted: deque[float] = deque()
 
     def _prune(self, now: float) -> None:
         cutoff = now - self._window_s
@@ -218,11 +223,19 @@ class AdmissionControl(SdkDefault):
 
     def admit(self, now: float) -> bool:
         self._prune(now)
-        if not self._results:
-            return True
-        failures = sum(1 for _, ok in self._results if not ok)
-        rate_429 = failures / len(self._results)
-        return bool(self._rng.random() >= rate_429)
+        if self._results:
+            failures = sum(1 for _, ok in self._results if not ok)
+            rate_429 = failures / len(self._results)
+            if self._rng.random() < rate_429:
+                return False
+        if self._cap is not None and self._capacity_tasks_per_s is not None:
+            cutoff = now - 1.0
+            while self._admitted and self._admitted[0] <= cutoff:
+                self._admitted.popleft()
+            if len(self._admitted) >= self._cap * self._capacity_tasks_per_s:
+                return False
+            self._admitted.append(now)
+        return True
 
     def on_result(self, success: bool, now: float) -> None:
         self._results.append((now, success))
@@ -230,7 +243,11 @@ class AdmissionControl(SdkDefault):
 
 
 def make_policy(
-    name: str, rng: np.random.Generator, max_retries: int = 2
+    name: str,
+    rng: np.random.Generator,
+    max_retries: int = 2,
+    admission_cap: float | None = None,
+    capacity_tasks_per_s: float | None = None,
 ) -> Policy:
     """Instantiate a retry policy by name."""
     if name == "no_retry":
@@ -246,5 +263,10 @@ def make_policy(
     if name == "circuit_breaker":
         return CircuitBreaker(max_retries=max_retries)
     if name == "admission_control":
-        return AdmissionControl(rng=rng, max_retries=max_retries)
+        return AdmissionControl(
+            rng=rng,
+            max_retries=max_retries,
+            cap=admission_cap,
+            capacity_tasks_per_s=capacity_tasks_per_s,
+        )
     raise ValueError(f"Unknown policy: {name!r}")

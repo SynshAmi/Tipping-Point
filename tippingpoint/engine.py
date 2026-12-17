@@ -65,7 +65,14 @@ class Simulation:
 
     def _make_policy(self, name: str) -> Policy:
         rng = self._streams.get(name, self._streams["backoff_jitter"])
-        return make_policy(name, rng, max_retries=self.config.max_retries)
+        cap_tasks = self.config.rpm_limit / 60.0 / self.config.calls_per_task
+        return make_policy(
+            name,
+            rng,
+            max_retries=self.config.max_retries,
+            admission_cap=self.config.admission_cap,
+            capacity_tasks_per_s=cap_tasks,
+        )
 
     def run_until(self, t_s: float) -> None:
         """Advance the simulation clock to t_s."""

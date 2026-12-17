@@ -30,12 +30,17 @@ class Provider:
         self._tok_rate = config.tpm_limit / 60.0
         self._req_capacity = self._req_rate * config.bucket_capacity_s
         self._tok_capacity = self._tok_rate * config.bucket_capacity_s
-        self._req_floor = -float(config.rpm_limit)
-        self._tok_floor = -float(config.tpm_limit)
+        floor_mult = config.debt_floor_s / 60.0
+        self._req_floor = config.rpm_limit * floor_mult
+        self._tok_floor = config.tpm_limit * floor_mult
 
         self.req_tokens: float = self._req_capacity
         self.tok_tokens: float = self._tok_capacity
         self._last_refill_s: float = 0.0
+
+        self._window: deque[tuple[float, int]] = deque()
+        self._window_reqs: int = 0
+        self._window_toks: int = 0
 
         # (start_s, end_s, capacity fraction); windows never overlap.
         self._bursts: list[tuple[float, float, float]] = []
@@ -105,30 +110,70 @@ class Provider:
                 min(self.cooldown_until_s, self.config.total_duration_s) - now,
             )
 
+    def _burst_fraction(self, now: float) -> float:
+        for start_s, end_s, fraction in self._bursts:
+            if start_s <= now < end_s:
+                return fraction
+        return 1.0
+
     def try_acquire(self, now: float, n_tokens: int) -> ProviderResponse:
         """Attempt to acquire quota for a request with n_tokens at time now."""
-        self._refill(now)
-
         if self.cooldown_until_s > 0.0 and now >= self.cooldown_until_s:
             self.cooldown_until_s = 0.0
 
         in_cooldown = self.config.key_cooldown and now < self.cooldown_until_s
-        can_pay = self.req_tokens >= 1.0 and self.tok_tokens >= n_tokens
+        debit_on_reject = (
+            self.config.failed_costs_quota
+            and self.config.reject_cost == "debit"
+        )
 
-        if not in_cooldown and can_pay:
-            self.req_tokens -= 1.0
-            self.tok_tokens -= n_tokens
+        if self.config.limiter == "sliding":
+            cutoff = now - self.config.window_s
+            while self._window and self._window[0][0] <= cutoff:
+                _, old_toks = self._window.popleft()
+                self._window_reqs -= 1
+                self._window_toks -= old_toks
+
+            frac = self._burst_fraction(now)
+            req_limit = self._req_rate * self.config.window_s * frac
+            tok_limit = self._tok_rate * self.config.window_s * frac
+            can_pay = (
+                self._window_reqs + 1 <= req_limit
+                and self._window_toks + n_tokens <= tok_limit
+            )
+            accepted = not in_cooldown and can_pay
+            if accepted:
+                self._window.append((now, n_tokens))
+                self._window_reqs += 1
+                self._window_toks += n_tokens
+            elif debit_on_reject:
+                toks = n_tokens if self.config.failed_costs_tokens else 0
+                self._window.append((now, toks))
+                self._window_reqs += 1
+                self._window_toks += toks
+        else:
+            self._refill(now)
+            can_pay = self.req_tokens >= 1.0 and self.tok_tokens >= n_tokens
+            accepted = not in_cooldown and can_pay
+            if accepted:
+                self.req_tokens -= 1.0
+                self.tok_tokens -= n_tokens
+            elif debit_on_reject:
+                self.req_tokens = max(self._req_floor, self.req_tokens - 1.0)
+                if self.config.failed_costs_tokens:
+                    self.tok_tokens = max(
+                        self._tok_floor, self.tok_tokens - n_tokens
+                    )
+
+        if accepted:
             self._record_outcome(now, is_429=False)
             latency = (
                 self.config.latency_base_s
                 + self.config.latency_per_token_s * n_tokens
             )
-            return ProviderResponse(accepted=True, latency_s=latency, retry_after_s=None)
-
-        if self.config.failed_costs_quota:
-            self.req_tokens = max(self._req_floor, self.req_tokens - 1.0)
-            if self.config.failed_costs_tokens:
-                self.tok_tokens = max(self._tok_floor, self.tok_tokens - n_tokens)
+            return ProviderResponse(
+                accepted=True, latency_s=latency, retry_after_s=None
+            )
 
         self._record_outcome(now, is_429=True)
         jitter = (
