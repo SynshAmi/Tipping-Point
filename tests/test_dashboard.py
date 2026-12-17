@@ -447,3 +447,40 @@ def test_results_endpoint_only_serves_result_files(
     client: TestClient, result_id: str
 ) -> None:
     assert client.get(f"/api/results/{result_id}").status_code == 404
+
+
+def test_health_endpoint(client: TestClient) -> None:
+    res = client.get("/health")
+    assert res.status_code == 200
+    assert res.json() == {"status": "ok"}
+
+
+def test_sessions_are_isolated_between_visitors(client: TestClient) -> None:
+    with client.websocket_connect("/ws/live") as ws1, client.websocket_connect("/ws/live") as ws2:
+        s1 = ws1.receive_json()
+        s2 = ws2.receive_json()
+        assert s1["policy"] == "sdk_default"
+        assert s2["policy"] == "sdk_default"
+
+        ws1.send_json({"type": "set_policy", "name": "retry_budget"})
+        u1 = ws1.receive_json()
+        assert u1["policy"] == "retry_budget"
+
+        ws2.send_json({"type": "sync"})
+        u2 = ws2.receive_json()
+        assert u2["policy"] == "sdk_default"
+
+
+def test_session_cap_rejects_excess_connections(
+    client: TestClient, monkeypatch: pytest.MonkeyPatch
+) -> None:
+    import dashboard.server.app as server_app
+
+    monkeypatch.setattr(server_app, "MAX_SESSIONS", 1)
+    with client.websocket_connect("/ws/live") as ws1:
+        ws1.receive_json()
+        with client.websocket_connect("/ws/live") as ws2:
+            msg = ws2.receive_json()
+            assert msg["type"] == "error"
+            assert msg["message"] == "The lab is busy, try again in a minute"
+

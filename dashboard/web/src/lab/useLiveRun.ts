@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
+import { wsUrl } from "../api";
 
 export type Status = "ready" | "healthy" | "degraded" | "stuck";
 export type Speed = 1 | 5 | 20;
@@ -79,8 +80,13 @@ const ACK_MS = 1000;
 /** And without an answer to that, the connection counts as lost. */
 const LOST_MS = 5000;
 
+/** Show cold-start message if backend does not reply within 3 s. */
+const COLD_START_MS = 3000;
+const RETRY_MS = 3000;
+
 export interface LiveState {
   connection: "connecting" | "open" | "lost";
+  waking: boolean;
   settings: Settings | null;
   mode: Mode;
   /** ticks[i] is the state at i seconds, so an index is also a time. */
@@ -96,10 +102,12 @@ type Action =
   | { type: "received"; messages: ServerMessage[] }
   | { type: "sent"; command: Command }
   | { type: "viewed"; index: number | null }
+  | { type: "waking" }
   | { type: "lost" };
 
 const INITIAL: LiveState = {
   connection: "connecting",
+  waking: false,
   settings: null,
   mode: "ready",
   ticks: [],
@@ -122,8 +130,10 @@ function reduce(state: LiveState, action: Action): LiveState {
       };
     case "viewed":
       return standsStill(state.mode) ? { ...state, viewIndex: action.index } : state;
+    case "waking":
+      return state.connection === "connecting" ? { ...state, waking: true } : state;
     case "lost":
-      return { ...state, connection: "lost" };
+      return { ...state, connection: "lost", waking: false };
   }
 }
 
@@ -138,6 +148,7 @@ function receive(state: LiveState, messages: ServerMessage[]): LiveState {
     switch (message.type) {
       case "start":
         next.connection = "open";
+        next.waking = false;
         next.settings = message;
         next.ticks = [message.tick];
         next.burstPending = message.burst_pending;
@@ -179,34 +190,58 @@ export function useLiveRun(search: string) {
   const ackTimer = useRef(0);
 
   useEffect(() => {
-    const scheme = location.protocol === "https:" ? "wss" : "ws";
-    const ws = new WebSocket(`${scheme}://${location.host}/ws/live${search}`);
-    socket.current = ws;
-
-    // Render everything that lands in one frame together.
-    let waiting: ServerMessage[] = [];
+    let closed = false;
+    let retryTimer = 0;
     let frame = 0;
-    ws.onmessage = (event) => {
-      const message: ServerMessage = JSON.parse(event.data);
-      if (message.type !== "tick") {
-        clearTimeout(ackTimer.current);
-        ackTimer.current = 0;
-      }
-      waiting.push(message);
-      frame ||= requestAnimationFrame(() => {
-        dispatch({ type: "received", messages: waiting });
-        waiting = [];
-        frame = 0;
-      });
-    };
-    ws.onclose = () => dispatch({ type: "lost" });
+    let opened = false;
+    const coldTimer = window.setTimeout(() => dispatch({ type: "waking" }), COLD_START_MS);
+
+    function connect() {
+      if (closed) return;
+      const ws = new WebSocket(wsUrl(`/ws/live${search}`));
+      socket.current = ws;
+
+      // Render everything that lands in one frame together.
+      let waiting: ServerMessage[] = [];
+      ws.onmessage = (event) => {
+        const message: ServerMessage = JSON.parse(event.data);
+        if (message.type === "start") opened = true;
+        if (message.type !== "tick") {
+          clearTimeout(ackTimer.current);
+          ackTimer.current = 0;
+        }
+        waiting.push(message);
+        frame ||= requestAnimationFrame(() => {
+          dispatch({ type: "received", messages: waiting });
+          waiting = [];
+          frame = 0;
+        });
+      };
+      ws.onclose = (event) => {
+        if (closed) return;
+        // Retry cold-start drops before the first `start` message unless server said busy (1013).
+        if (!opened && event.code !== 1013) {
+          dispatch({ type: "waking" });
+          retryTimer = window.setTimeout(connect, RETRY_MS);
+          return;
+        }
+        dispatch({ type: "lost" });
+      };
+    }
+
+    connect();
 
     return () => {
-      ws.onmessage = null;
-      ws.onclose = null;
+      closed = true;
+      clearTimeout(coldTimer);
+      clearTimeout(retryTimer);
       cancelAnimationFrame(frame);
       clearTimeout(ackTimer.current);
-      ws.close();
+      if (socket.current) {
+        socket.current.onmessage = null;
+        socket.current.onclose = null;
+        socket.current.close();
+      }
     };
   }, [search]);
 

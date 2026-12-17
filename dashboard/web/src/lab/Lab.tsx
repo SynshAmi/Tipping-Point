@@ -51,8 +51,10 @@ function LabRun({ search }: { search: string }) {
         <div className="hero">
           <p role={state.connection === "lost" ? "alert" : undefined}>
             {state.connection === "lost"
-              ? "No connection to the simulation. Reload the page to try again."
-              : "Connecting to the simulation"}
+              ? state.error ?? "No connection to the simulation. Reload the page to try again."
+              : state.waking
+                ? "Waking up the lab, this can take up to a minute"
+                : "Connecting to the simulation"}
           </p>
         </div>
       )}
