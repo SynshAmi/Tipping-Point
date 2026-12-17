@@ -247,3 +247,7 @@ Format: decision · why · rejected alternatives.
 ### D44 — E5 in-process mock caveat
 - **Caveat:** E5 ran `realhttp.mock` in a background thread inside the load generator process (before D42 subprocess isolation).
 - **Impact:** E5's results are not affected: baseline HTTP send rate hit `83.40 req/s` (`104.2%` of the `80.0 req/s` target, within 5%), and the independence check showed `4/4` configs matched sim verdicts (`3/3` per config) and median recovery times (`11.0 s`, `16.0 s`, `15.0 s`; `0.0%` diff) while `c2_sdk_off` seed 1 still differed from sim on `292/430` per-second goodput values (`max_abs_diff=8.0`, `mean_abs_diff=1.2581`).
+
+### D45 — Gateway uses `httpx2==2.18.1`
+- **Decision:** `gateway` uses `httpx2.AsyncClient` (`httpx2==2.18.1` pinned in `pyproject.toml`) instead of `httpx.AsyncClient`.
+- **Why:** In our 50 s reproducer (`sdk_default`, `failed_costs_quota=True`, `0.2 × 10 s` burst), `gateway` with `httpx` stalled upstream connections during the post-burst retry wave (`299` completed, `2` failed, `req_in_flight=502`), whereas direct `realhttp -> mock` (`283` completed, `191` failed, `req_in_flight=2`) and `gateway` with `httpx2` (`283` completed, `190` failed, `req_in_flight=2`) did not stall. This is an observation of our setup, not a general claim about `httpx`.

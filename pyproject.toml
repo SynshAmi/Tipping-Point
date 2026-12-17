@@ -15,6 +15,7 @@ dependencies = [
     "fastapi",
     "uvicorn[standard]",
     "httpx",
+    "httpx2==2.18.1",
     "openai",
 ]
 
