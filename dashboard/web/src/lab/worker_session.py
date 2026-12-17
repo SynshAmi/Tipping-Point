@@ -110,7 +110,7 @@ class WorkerSession:
         return [self._msg("start", **self._settings(), tick=self.run.tick())]
 
     def load(self, replay_json: str | None) -> str:
-        if replay_json is None:
+        if not replay_json or not isinstance(replay_json, str):
             self.replay = None
             return json.dumps(self._start(live_config()))
         try:
