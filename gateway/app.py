@@ -12,6 +12,7 @@ import numpy as np
 from pydantic import BaseModel
 from starlette.requests import ClientDisconnect
 
+from gateway.detector import MetastabilityDetector
 from tippingpoint.policies import RetryBudget
 
 
@@ -20,12 +21,14 @@ class PolicyUpdate(BaseModel):
 
     name: str
     retry_after_jitter_s: float | None = None
+    auto_protect: bool | None = None
 
 
 def create_app(
     upstream_url: str | None = None,
     policy_name: str = "passthrough",
     retry_after_jitter_s: float = 0.0,
+    auto_protect: bool = False,
     clock: Callable[[], float] | None = None,
     seed: int = 42,
     transport: httpx.AsyncBaseTransport | None = None,
@@ -42,6 +45,9 @@ def create_app(
         "policy": policy_name,
         "budget": RetryBudget() if policy_name == "retry_budget" else None,
         "retry_after_jitter_s": float(retry_after_jitter_s),
+        "auto_protect": auto_protect or os.environ.get("GATEWAY_AUTO_PROTECT") == "1",
+        "auto_protect_events": [],
+        "detector": MetastabilityDetector(),
         "start": clock_fn(),
         "forwarded": 0,
         "shed_retries": 0,
@@ -100,10 +106,12 @@ def create_app(
             retry_count = 0
 
         now = _now()
+        detector: MetastabilityDetector = state["detector"]
         budget: RetryBudget | None = state["budget"]
         if state["policy"] == "retry_budget" and budget is not None and retry_count > 0:
             if budget.next_delay(retry_count, now, None) is None:
                 state["shed_retries"] += 1
+                detector.record(now, is_retry=True, forwarded=False, is_429=False)
                 ra = _jittered_retry_after("5") or "5"
                 return JSONResponse(
                     status_code=429,
@@ -141,10 +149,27 @@ def create_app(
             )
         t_resp = _now()
 
-        if upstream_resp.status_code == 429:
+        is_up_429 = upstream_resp.status_code == 429
+        if is_up_429:
             state["upstream_429s"] += 1
         if state["policy"] == "retry_budget" and budget is not None:
             budget.on_result(upstream_resp.status_code < 400, t_resp)
+
+        prev_det_state = detector.state
+        detector.record(
+            t_resp, is_retry=retry_count > 0, forwarded=True, is_429=is_up_429
+        )
+        if (
+            state["auto_protect"]
+            and state["policy"] == "passthrough"
+            and prev_det_state != "metastable"
+            and detector.state == "metastable"
+        ):
+            state["policy"] = "retry_budget"
+            state["budget"] = RetryBudget()
+            state["auto_protect_events"].append(
+                {"t_s": round(t_resp, 3), "from": "passthrough", "to": "retry_budget"}
+            )
 
         resp_headers = {
             k: v
@@ -175,11 +200,22 @@ def create_app(
             state["budget"] = RetryBudget() if req.name == "retry_budget" else None
         if req.retry_after_jitter_s is not None:
             state["retry_after_jitter_s"] = float(req.retry_after_jitter_s)
+        if req.auto_protect is not None:
+            state["auto_protect"] = bool(req.auto_protect)
         return {
             "ok": True,
             "policy": state["policy"],
             "retry_after_jitter_s": state["retry_after_jitter_s"],
+            "auto_protect": state["auto_protect"],
         }
+
+    @app.get("/metrics")
+    async def get_metrics() -> dict[str, Any]:
+        snap = state["detector"].snapshot(_now())
+        snap["policy"] = state["policy"]
+        snap["auto_protect"] = state["auto_protect"]
+        snap["auto_protect_events"] = list(state["auto_protect_events"])
+        return snap
 
     @app.get("/admin/stats")
     async def get_stats() -> dict[str, Any]:

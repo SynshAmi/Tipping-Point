@@ -91,7 +91,7 @@ gateway/        (Stage 3)
 **Done:** E5 logged; decision on CLI claim level written in `DECISIONS.md`.
 
 ### Phase 8 — Gateway v0
-**Status:** Next
+**Status:** Done (merged to main)
 - 8.1 OpenAI-compatible proxy reusing the policy classes. [Carbon]
 - 8.2 **E7:** same burst with vs without gateway; overhead under normal load. [Carbon]
 
@@ -102,12 +102,12 @@ gateway/        (Stage 3)
 ## Stage 4 — Product (+2 days)
 
 ### Phase 9 — Gateway v1
-**Status:** Not started
+**Status:** Done (merged to main)
 - 9.1 Metastability detector: alert + shed retries when amplification stays high after a trigger. [Carbon]
 - 9.2 Metrics endpoint (simple JSON). [Carbon]
 
 ### Phase 10 — `analyze` CLI + wrap-up
-**Status:** Not started
+**Status:** Done (merged to main; 7.4 skipped per D40)
 - 10.1 Config in → sweep → report: tipping point, recommended policy, assumptions. Claim level per E5. [Carbon]
 - 10.2 README with results and limitations. [Carbon]
 - 10.3 Final claim check across README and `EXPERIMENTS.md`. [Opus]
