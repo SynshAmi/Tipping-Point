@@ -1,0 +1,197 @@
+"""FastAPI OpenAI-compatible gateway reusing tippingpoint.policies."""
+
+from contextlib import asynccontextmanager
+import os
+import time
+from typing import Any, Callable
+
+from fastapi import FastAPI, HTTPException, Request, Response
+from fastapi.responses import JSONResponse
+import httpx2 as httpx
+import numpy as np
+from pydantic import BaseModel
+from starlette.requests import ClientDisconnect
+
+from tippingpoint.policies import RetryBudget
+
+
+class PolicyUpdate(BaseModel):
+    """Payload for POST /admin/policy."""
+
+    name: str
+    retry_after_jitter_s: float | None = None
+
+
+def create_app(
+    upstream_url: str | None = None,
+    policy_name: str = "passthrough",
+    retry_after_jitter_s: float = 0.0,
+    clock: Callable[[], float] | None = None,
+    seed: int = 42,
+    transport: httpx.AsyncBaseTransport | None = None,
+) -> FastAPI:
+    """Create the gateway FastAPI app forwarding /v1/chat/completions to upstream_url."""
+    target = (upstream_url or os.environ.get("GATEWAY_UPSTREAM_URL", "http://127.0.0.1:8001")).rstrip("/")
+    clock_fn = clock or time.monotonic
+    rng = np.random.default_rng(seed)
+
+    if policy_name not in ("passthrough", "retry_budget"):
+        raise ValueError(f"Unsupported gateway policy: {policy_name!r}")
+
+    state: dict[str, Any] = {
+        "policy": policy_name,
+        "budget": RetryBudget() if policy_name == "retry_budget" else None,
+        "retry_after_jitter_s": float(retry_after_jitter_s),
+        "start": clock_fn(),
+        "forwarded": 0,
+        "shed_retries": 0,
+        "upstream_429s": 0,
+        "client": None,
+    }
+
+    def _now() -> float:
+        return clock_fn() - state["start"]
+
+    def _make_client() -> httpx.AsyncClient:
+        kwargs: dict[str, Any] = {
+            "base_url": target,
+            "limits": httpx.Limits(
+                max_connections=1000,
+                max_keepalive_connections=500,
+                keepalive_expiry=30.0,
+            ),
+            "timeout": httpx.Timeout(connect=10.0, read=65.0, write=10.0, pool=10.0),
+        }
+        if transport is not None:
+            kwargs["transport"] = transport
+        return httpx.AsyncClient(**kwargs)
+
+    @asynccontextmanager
+    async def lifespan(_app: FastAPI):
+        state["client"] = _make_client()
+        try:
+            yield
+        finally:
+            await state["client"].aclose()
+            state["client"] = None
+
+    app = FastAPI(title="Tipping Point Gateway v0", lifespan=lifespan)
+
+    def _jittered_retry_after(base_header: str | None) -> str | None:
+        jitter = state["retry_after_jitter_s"]
+        if jitter <= 0.0:
+            return base_header
+        try:
+            base_val = float(base_header) if base_header is not None else 5.0
+        except ValueError:
+            return base_header
+        return f"{base_val + float(rng.uniform(0.0, jitter)):.3f}"
+
+    @app.post("/v1/chat/completions")
+    async def chat_completions(request: Request) -> Response:
+        try:
+            body = await request.body()
+        except ClientDisconnect:
+            return Response(status_code=499)
+        raw_retry = request.headers.get("x-stainless-retry-count", "0")
+        try:
+            retry_count = int(raw_retry)
+        except ValueError:
+            retry_count = 0
+
+        now = _now()
+        budget: RetryBudget | None = state["budget"]
+        if state["policy"] == "retry_budget" and budget is not None and retry_count > 0:
+            if budget.next_delay(retry_count, now, None) is None:
+                state["shed_retries"] += 1
+                ra = _jittered_retry_after("5") or "5"
+                return JSONResponse(
+                    status_code=429,
+                    headers={"Retry-After": ra, "x-should-retry": "false"},
+                    content={
+                        "error": {
+                            "message": "Retry budget exceeded at gateway",
+                            "type": "rate_limit_error",
+                            "param": None,
+                            "code": "rate_limit_exceeded",
+                        }
+                    },
+                )
+
+        if state["client"] is None:
+            state["client"] = _make_client()
+        client: httpx.AsyncClient = state["client"]
+
+        forward_headers = {
+            k: v
+            for k, v in request.headers.items()
+            if k.lower() not in ("host", "content-length")
+        }
+        state["forwarded"] += 1
+        try:
+            upstream_resp = await client.post(
+                "/v1/chat/completions",
+                content=body,
+                headers=forward_headers,
+            )
+        except httpx.RequestError as exc:
+            return JSONResponse(
+                status_code=502,
+                content={"error": {"message": str(exc), "type": "upstream_error"}},
+            )
+        t_resp = _now()
+
+        if upstream_resp.status_code == 429:
+            state["upstream_429s"] += 1
+        if state["policy"] == "retry_budget" and budget is not None:
+            budget.on_result(upstream_resp.status_code < 400, t_resp)
+
+        resp_headers = {
+            k: v
+            for k, v in upstream_resp.headers.items()
+            if k.lower() not in ("content-length", "transfer-encoding", "connection")
+        }
+        if upstream_resp.status_code == 429 and state["retry_after_jitter_s"] > 0.0:
+            ra = _jittered_retry_after(upstream_resp.headers.get("retry-after"))
+            if ra is not None:
+                resp_headers = {
+                    k: v for k, v in resp_headers.items() if k.lower() != "retry-after"
+                }
+                resp_headers["Retry-After"] = ra
+
+        return Response(
+            content=upstream_resp.content,
+            status_code=upstream_resp.status_code,
+            headers=resp_headers,
+            media_type=upstream_resp.headers.get("content-type", "application/json"),
+        )
+
+    @app.post("/admin/policy")
+    async def set_policy(req: PolicyUpdate) -> dict[str, Any]:
+        if req.name not in ("passthrough", "retry_budget"):
+            raise HTTPException(status_code=400, detail=f"Unknown policy: {req.name!r}")
+        if req.name != state["policy"]:
+            state["policy"] = req.name
+            state["budget"] = RetryBudget() if req.name == "retry_budget" else None
+        if req.retry_after_jitter_s is not None:
+            state["retry_after_jitter_s"] = float(req.retry_after_jitter_s)
+        return {
+            "ok": True,
+            "policy": state["policy"],
+            "retry_after_jitter_s": state["retry_after_jitter_s"],
+        }
+
+    @app.get("/admin/stats")
+    async def get_stats() -> dict[str, Any]:
+        return {
+            "policy": state["policy"],
+            "retry_after_jitter_s": state["retry_after_jitter_s"],
+            "forwarded": state["forwarded"],
+            "shed_retries": state["shed_retries"],
+            "upstream_429s": state["upstream_429s"],
+        }
+
+    return app
+
+
+app = create_app()

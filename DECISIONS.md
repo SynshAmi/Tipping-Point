@@ -220,3 +220,34 @@ Format: decision · why · rejected alternatives.
 - **Softer than the drafts:** "retries alone", "can be enough" and "the range", because no_retry never got stuck, 2 s is enough only for deep cuts at 80% load, and the models bracket the boundary without hitting it.
 - **04 compares within a column:** E4 runs with all three effects and E4b with one, so the page says not to compare across.
 - **Rejected:** recovery time vs tasks shed for 04 (says nothing about rescue); running the batch engine on click (the Lab already gives the same numbers, see D37).
+
+### D39 — Real OpenAI SDK retry behavior (`openai` 3.71.0) vs `SdkDefault`
+- **Inspected:** `openai/_constants.py` and `openai/_base_client.py` (`BaseClient._calculate_retry_timeout`).
+- **Behavior:** `DEFAULT_MAX_RETRIES = 2`. On 429, if `Retry-After` is present and `0 < retry_after <= 120` (`MAX_RETRY_AFTER_DELAY`), it returns `retry_after` verbatim with no jitter. Otherwise it computes `min(0.5 * 2**nb_retries, 8.0)` s and multiplies by `1 - 0.25 * random()` (0–25% downward jitter).
+- **Comparison with `SdkDefault`:** `SdkDefault` matches on `max_retries=2`, exact `Retry-After` honoring, and the `0.5 s` / `8.0 s` exponential bounds. The only difference is the 0–25% downward jitter when `Retry-After` is absent; when `Retry-After` is present (5 s in our mock), both wait the exact header value. `policies.py` is left unchanged.
+
+### D40 — Skip E6 (local model) for now
+- **Decision:** Skip optional E6 (Ollama local model behind the mock limiter) and move directly to Phase 8 (Gateway v0).
+- **Why:** E5 already validates the simulation model against real HTTP + the official OpenAI SDK (`4/4` configs pass, `0.0%` median recovery difference).
+
+### D41 — Official OpenAI SDK sends `X-Stainless-Retry-Count`
+- **Inspected:** `openai/_base_client.py` (`BaseClient._build_headers`).
+- **Behavior:** The SDK sets `X-Stainless-Retry-Count: str(retries_taken)` on every request (`"0"` on the first attempt, `"1"`, `"2"`, ... on retries).
+- **Decision:** `gateway` uses `X-Stainless-Retry-Count` (> 0) to distinguish client retries from first attempts without requiring any client-side changes beyond `base_url`.
+
+### D42 — Gateway subprocess isolation and pool/timeout settings
+- **Root cause found:** In-process threads for mock, gateway, and load generator contended on the Python GIL, stalling request forwarding (`~28–33 req/s` for 1 s) and then flushing a `~99–132 req/s` wave into the mock's 1 s token bucket, triggering `429` collapse even with no burst (`passthrough` seeds 2 and 3 fell to `41.8%` and `15.7%` of direct goodput).
+- **Fix:** Raise `gateway` `httpx.AsyncClient` pool limits (`max_connections=1000`, `max_keepalive_connections=500`, `keepalive_expiry=30.0`) with explicit `Timeout(connect=10.0, read=65.0, write=10.0, pool=10.0)`, run mock and gateway in separate single-worker `uvicorn` processes (`--workers 1 --timeout-keep-alive 60`) so shared policy state stays in-process without GIL contention.
+
+### D43 — OpenAI SDK honors `x-should-retry: false`
+- **Inspected:** `openai/_base_client.py` (`BaseClient._should_retry` and `_http_stop_reason`).
+- **Behavior:** `_http_stop_reason` checks `response.headers.get("x-should-retry")` before status codes; `"false"` returns `"non_retryable"` even on HTTP `429`, so `_should_retry` returns `False` and the SDK stops retrying immediately.
+- **Decision:** When `gateway` `retry_budget` sheds a client retry, it returns HTTP `429` with `"x-should-retry": "false"`; responses forwarded from upstream keep their original headers.
+
+### D44 — E5 in-process mock caveat
+- **Caveat:** E5 ran `realhttp.mock` in a background thread inside the load generator process (before D42 subprocess isolation).
+- **Impact:** E5's results are not affected: baseline HTTP send rate hit `83.40 req/s` (`104.2%` of the `80.0 req/s` target, within 5%), and the independence check showed `4/4` configs matched sim verdicts (`3/3` per config) and median recovery times (`11.0 s`, `16.0 s`, `15.0 s`; `0.0%` diff) while `c2_sdk_off` seed 1 still differed from sim on `292/430` per-second goodput values (`max_abs_diff=8.0`, `mean_abs_diff=1.2581`).
+
+### D45 — Gateway uses `httpx2==2.18.1`
+- **Decision:** `gateway` uses `httpx2.AsyncClient` (`httpx2==2.18.1` pinned in `pyproject.toml`) instead of `httpx.AsyncClient`.
+- **Why:** In our 50 s reproducer (`sdk_default`, `failed_costs_quota=True`, `0.2 × 10 s` burst), `gateway` with `httpx` stalled upstream connections during the post-burst retry wave (`299` completed, `2` failed, `req_in_flight=502`), whereas direct `realhttp -> mock` (`283` completed, `191` failed, `req_in_flight=2`) and `gateway` with `httpx2` (`283` completed, `190` failed, `req_in_flight=2`) did not stall. This is an observation of our setup, not a general claim about `httpx`.
