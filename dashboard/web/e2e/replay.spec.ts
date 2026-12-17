@@ -62,7 +62,7 @@ test("all Findings side replay links and heatmap cell replay load READY without 
   expect(errors).toEqual([]);
 });
 
-test("navigating Lab -> Findings -> Lab terminates worker and restarts READY", async ({ page }) => {
+test("navigating Lab -> Findings -> Lab keeps worker alive and restarts READY", async ({ page }) => {
   const errors = trackConsoleErrors(page);
   await page.addInitScript(() => {
     const origTerm = Worker.prototype.terminate;
@@ -83,11 +83,37 @@ test("navigating Lab -> Findings -> Lab terminates worker and restarts READY", a
   const terminated = await page.evaluate(
     () => (window as unknown as Record<string, number>).__workerTerminated,
   );
-  expect(terminated).toBeGreaterThanOrEqual(1);
+  expect(terminated).toBe(0);
 
   await page.getByRole("link", { name: "Lab", exact: true }).click();
   await expect(page.locator(".main-button")).toHaveText("Start", { timeout: 30_000 });
   await expect(page.locator(".elapsed")).toContainText("00:00 /");
   await expect(page.locator(".error, [role='alert']")).toHaveCount(0);
   expect(errors).toEqual([]);
+});
+
+test("second load fetches no Pyodide assets over the network", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".main-button")).toHaveText("Start", { timeout: 30_000 });
+  // Ensure the service worker is active before reloading.
+  await page.evaluate(async () => {
+    if ("serviceWorker" in navigator) {
+      await navigator.serviceWorker.ready;
+    }
+  });
+
+  const networkFetches: string[] = [];
+  page.on("response", (res) => {
+    const url = res.url();
+    if (
+      (url.includes("cdn.jsdelivr.net/pyodide/") || url.includes("/wheels/")) &&
+      !res.fromServiceWorker()
+    ) {
+      networkFetches.push(url);
+    }
+  });
+
+  await page.reload();
+  await expect(page.locator(".main-button")).toHaveText("Start", { timeout: 30_000 });
+  expect(networkFetches).toEqual([]);
 });

@@ -11,6 +11,10 @@ import { Lab } from "./lab/Lab";
 import "./tokens.css";
 import "./base.css";
 
+if ("serviceWorker" in navigator) {
+  navigator.serviceWorker.register("/sw.js").catch(() => {});
+}
+
 const router = createBrowserRouter([
   {
     element: <App />,

@@ -20,6 +20,10 @@ class Config:
     rpm_limit: int = 6000
     tpm_limit: int = 7_000_000
     bucket_capacity_s: float = 1.0
+    limiter: str = "bucket"
+    window_s: float = 1.0
+    reject_cost: str = "debit"
+    debt_floor_s: float = -60.0
     latency_base_s: float = 0.5
     latency_per_token_s: float = 0.0005
     reject_latency_s: float = 0.05
@@ -53,11 +57,30 @@ class Config:
     # Policy & determinism
     policy: str = "sdk_default"
     max_retries: int = 2
+    admission_cap: float | None = None
     # (time in s, new policy): change the policy mid-run. None = never.
     policy_switch_at: tuple[float, str] | None = None
     seed: int = 42
 
     def __post_init__(self) -> None:
+        if self.reject_cost not in ("debit", "free"):
+            raise ValueError(
+                f"reject_cost must be 'debit' or 'free', got {self.reject_cost!r}"
+            )
+        if self.debt_floor_s > 0.0:
+            raise ValueError(
+                f"debt_floor_s must be <= 0, got {self.debt_floor_s}"
+            )
+        if self.limiter not in ("bucket", "sliding"):
+            raise ValueError(
+                f"limiter must be 'bucket' or 'sliding', got {self.limiter!r}"
+            )
+        if self.window_s <= 0.0:
+            raise ValueError(f"window_s must be > 0, got {self.window_s}")
+        if self.admission_cap is not None and not (0.0 < self.admission_cap <= 1.0):
+            raise ValueError(
+                f"admission_cap must be in (0, 1], got {self.admission_cap}"
+            )
         required_duration = (
             self.burst_start_s + self.burst_duration_s + self.metastable_timeout_s
         )
