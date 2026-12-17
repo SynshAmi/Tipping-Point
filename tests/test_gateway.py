@@ -126,3 +126,43 @@ def test_sdk_client_stops_retrying_on_x_should_retry_false() -> None:
         )
     assert gw_calls == 1
 
+
+def test_detector_metrics_and_auto_protect() -> None:
+    now = [0.0]
+    upstream_status = [200]
+
+    def handler(_request: httpx.Request) -> httpx.Response:
+        if upstream_status[0] == 429:
+            return httpx.Response(429, json={"error": {"code": "rate_limit_exceeded"}}, headers={"Retry-After": "5"})
+        return httpx.Response(200, json={"id": "ok"})
+
+    gw = create_app(
+        upstream_url="http://mock.local",
+        policy_name="passthrough",
+        auto_protect=True,
+        clock=lambda: now[0],
+        transport=httpx.MockTransport(handler),
+    )
+    with TestClient(gw) as client:
+        # Healthy baseline for 12 s
+        for t in range(12):
+            now[0] = float(t)
+            r = client.post("/v1/chat/completions", json=_payload(), headers={"X-Stainless-Retry-Count": "0"})
+            assert r.status_code == 200
+        m = client.get("/metrics").json()
+        assert m["state"] == "healthy"
+        assert m["policy"] == "passthrough"
+
+        # Persistent 429s + retries -> at_risk -> metastable after >30 s -> auto_protect switches
+        upstream_status[0] = 429
+        for t in range(12, 46):
+            now[0] = float(t)
+            client.post("/v1/chat/completions", json=_payload(), headers={"X-Stainless-Retry-Count": "1"})
+
+        m2 = client.get("/metrics").json()
+        assert m2["state"] == "metastable"
+        assert m2["policy"] == "retry_budget"
+        assert len(m2["auto_protect_events"]) == 1
+        assert [c["to"] for c in m2["state_changes"]] == ["at_risk", "metastable"]
+
+

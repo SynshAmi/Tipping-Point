@@ -28,6 +28,7 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | E7 | Does the gateway rescue stuck runs with ≤ 5% overhead? | 3 | logged (FAIL) |
 | E7b | Does gateway v0 with subprocess isolation and fail-fast shed pass E7? | 3 | logged |
 | E7c | Does gateway v0 rescue stuck runs (Config 5) after fixing `httpx` stall? | 3 | logged |
+| E8 | Does the gateway detector catch metastability with 0 false alarms and trigger `auto_protect`? | 3 | logged |
 
 ## Log
 
@@ -260,3 +261,22 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | 3 | No | 76.0 s | 16.0 s | 1.0216 | 34656 | 373 |
 
 - Conclusion: **PASS** — `3/3` stuck runs rescued (`0/3` stuck, median recovery `76.0 s` from burst end = `16.0 s` after switch, vs matching sim `78.0 s` = `18.0 s` after switch).
+
+### E8 — Gateway v1 metastability detector and `auto_protect`
+- Date: 2026-12-17
+- Status: logged
+- Question: Does `MetastabilityDetector` detect collapse (`passthrough` + burst), produce `0` false alarms with no burst, and rescue `3/3` runs when `auto_protect=True`?
+- Config + seed: `sdk_default`, `failed_costs_quota=True` at mock, burst `0.2` for `10s` (`t=120..130s`) vs no burst, seeds `1..3` (`experiments/run_e8.py`, raw JSONs in `results/real/e8_*.json`).
+- Prediction (written before running):
+  - `(a)` `passthrough` + burst (`0.2 × 10 s`), seeds `1..3`: detector enters `metastable` `~22–32 s` after burst end (`3/3` detected).
+  - `(b)` `passthrough` + no burst, seeds `1..3`: `0/3` false alarms (`state` stays `healthy`).
+  - `(c)` `passthrough` + `auto_protect=True` + burst (`0.2 × 10 s`), seeds `1..3`: `auto_protect` switches to `retry_budget` and rescues `3/3` runs (`0/3` stuck).
+- Result:
+
+| Case | Seeds | Outcome | Per-seed values | Median |
+|---|---|---|---|---|
+| `(a)` `passthrough` + burst (detection) | 1..3 | `3/3` detected | `28.31 s`, `28.06 s`, `27.01 s` after burst end | `28.06 s` |
+| `(b)` `passthrough` + no burst (false alarms) | 1..3 | `0/3` false alarms | `healthy` (`[]` changes) on all 3 seeds | `0` |
+| `(c)` `passthrough` + `auto_protect` + burst | 1..3 | `0/3` stuck (`3/3` rescued) | rec `42.0 s`, `42.0 s`, `40.0 s` (`final` `0.9842`, `0.9944`, `1.0227`) | `42.0 s` |
+
+- Conclusion: **PASS** — the detector catches collapse `~28 s` after burst end with `0/3` false alarms, and `auto_protect` rescues `3/3` runs (median recovery `42.0 s` from burst end, `~13–14 s` after switching).
