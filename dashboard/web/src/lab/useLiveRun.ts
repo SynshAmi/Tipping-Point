@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useReducer, useRef } from "react";
-import { wsUrl } from "../api";
 
 export type Status = "ready" | "healthy" | "degraded" | "stuck";
 export type Speed = 1 | 5 | 20;
 export type StepSize = 1 | 5 | 30;
 
-/** Owned by the server (D36). Running is the automatic mode, paused the manual one. */
+/** Owned by the worker session (D34, D36). Running is automatic, paused is manual. */
 export type Mode = "ready" | "running" | "paused" | "finished";
 
 export interface Settings {
@@ -57,7 +56,7 @@ export interface Tick {
 }
 
 /** Every message reports the mode and the time of the run. */
-type ServerMessage = { mode: Mode; t: number } & (
+export type ServerMessage = { mode: Mode; t: number } & (
   | ({ type: "start"; tick: Tick } & Settings)
   | ({ type: "state" } & Settings)
   | ({ type: "tick" } & Tick)
@@ -80,13 +79,10 @@ const ACK_MS = 1000;
 /** And without an answer to that, the connection counts as lost. */
 const LOST_MS = 5000;
 
-/** Show cold-start message if backend does not reply within 3 s. */
-const COLD_START_MS = 3000;
-const RETRY_MS = 3000;
-
 export interface LiveState {
   connection: "connecting" | "open" | "lost";
-  waking: boolean;
+  loading: { progress: number; label: string };
+  behind: number | null;
   settings: Settings | null;
   mode: Mode;
   /** ticks[i] is the state at i seconds, so an index is also a time. */
@@ -100,14 +96,16 @@ export interface LiveState {
 
 type Action =
   | { type: "received"; messages: ServerMessage[] }
+  | { type: "loading"; progress: number; label: string }
+  | { type: "behind"; speed: number | null }
   | { type: "sent"; command: Command }
   | { type: "viewed"; index: number | null }
-  | { type: "waking" }
-  | { type: "lost" };
+  | { type: "lost"; message?: string };
 
 const INITIAL: LiveState = {
   connection: "connecting",
-  waking: false,
+  loading: { progress: 0, label: "Loading Python runtime" },
+  behind: null,
   settings: null,
   mode: "ready",
   ticks: [],
@@ -120,6 +118,10 @@ function reduce(state: LiveState, action: Action): LiveState {
   switch (action.type) {
     case "received":
       return receive(state, action.messages);
+    case "loading":
+      return { ...state, loading: { progress: action.progress, label: action.label } };
+    case "behind":
+      return { ...state, behind: action.speed };
     case "sent":
       return {
         ...state,
@@ -130,10 +132,12 @@ function reduce(state: LiveState, action: Action): LiveState {
       };
     case "viewed":
       return standsStill(state.mode) ? { ...state, viewIndex: action.index } : state;
-    case "waking":
-      return state.connection === "connecting" ? { ...state, waking: true } : state;
     case "lost":
-      return { ...state, connection: "lost", waking: false };
+      return {
+        ...state,
+        connection: "lost",
+        error: action.message ?? state.error,
+      };
   }
 }
 
@@ -148,7 +152,7 @@ function receive(state: LiveState, messages: ServerMessage[]): LiveState {
     switch (message.type) {
       case "start":
         next.connection = "open";
-        next.waking = false;
+        next.behind = null;
         next.settings = message;
         next.ticks = [message.tick];
         next.burstPending = message.burst_pending;
@@ -181,82 +185,77 @@ export function standsStill(mode: Mode): boolean {
 }
 
 /**
- * Connect to the live simulation; one run per page visit. The query string is empty
- * or `?replay=…`, which the server reads.
+ * Run the simulation in a Pyodide Web Worker; one run per page visit.
  */
 export function useLiveRun(search: string) {
   const [state, dispatch] = useReducer(reduce, INITIAL);
-  const socket = useRef<WebSocket | null>(null);
+  const workerRef = useRef<Worker | null>(null);
   const ackTimer = useRef(0);
 
   useEffect(() => {
-    let closed = false;
-    let retryTimer = 0;
+    const worker = new Worker(new URL("./engine.worker.ts", import.meta.url), {
+      type: "module",
+    });
+    workerRef.current = worker;
+
+    let waiting: ServerMessage[] = [];
     let frame = 0;
-    let opened = false;
-    const coldTimer = window.setTimeout(() => dispatch({ type: "waking" }), COLD_START_MS);
 
-    function connect() {
-      if (closed) return;
-      const ws = new WebSocket(wsUrl(`/ws/live${search}`));
-      socket.current = ws;
-
-      // Render everything that lands in one frame together.
-      let waiting: ServerMessage[] = [];
-      ws.onmessage = (event) => {
-        const message: ServerMessage = JSON.parse(event.data);
-        if (message.type === "start") opened = true;
-        if (message.type !== "tick") {
+    worker.onmessage = (event: MessageEvent) => {
+      const data = event.data;
+      if (data?.type === "loading") {
+        dispatch({ type: "loading", progress: data.progress, label: data.label });
+        return;
+      }
+      if (data?.type === "behind") {
+        dispatch({ type: "behind", speed: data.behind ? data.speed : null });
+        return;
+      }
+      if (data?.type === "fatal") {
+        dispatch({ type: "lost", message: data.message });
+        return;
+      }
+      if (data?.type === "batch") {
+        const messages = data.messages as ServerMessage[];
+        if (messages.some((m) => m.type !== "tick")) {
           clearTimeout(ackTimer.current);
           ackTimer.current = 0;
         }
-        waiting.push(message);
+        waiting.push(...messages);
         frame ||= requestAnimationFrame(() => {
           dispatch({ type: "received", messages: waiting });
           waiting = [];
           frame = 0;
         });
-      };
-      ws.onclose = (event) => {
-        if (closed) return;
-        // Retry cold-start drops before the first `start` message unless server said busy (1013).
-        if (!opened && event.code !== 1013) {
-          dispatch({ type: "waking" });
-          retryTimer = window.setTimeout(connect, RETRY_MS);
-          return;
-        }
-        dispatch({ type: "lost" });
-      };
-    }
+      }
+    };
 
-    connect();
+    worker.onerror = (err) => {
+      dispatch({ type: "lost", message: err.message });
+    };
+
+    worker.postMessage({ type: "init", search });
 
     return () => {
-      closed = true;
-      clearTimeout(coldTimer);
-      clearTimeout(retryTimer);
+      worker.onmessage = null;
+      worker.onerror = null;
       cancelAnimationFrame(frame);
       clearTimeout(ackTimer.current);
-      if (socket.current) {
-        socket.current.onmessage = null;
-        socket.current.onclose = null;
-        socket.current.close();
-      }
+      worker.terminate();
     };
   }, [search]);
 
   const send = useCallback((command: Command) => {
-    const ws = socket.current;
-    if (ws?.readyState !== WebSocket.OPEN) return;
-    ws.send(JSON.stringify(command));
+    const worker = workerRef.current;
+    if (!worker) return;
+    worker.postMessage({ type: "command", raw: JSON.stringify(command) });
     dispatch({ type: "sent", command });
 
-    // Never wait silently: ask again, then give up with a message.
     ackTimer.current ||= window.setTimeout(() => {
-      ws.send(JSON.stringify({ type: "sync" } satisfies Command));
+      worker.postMessage({ type: "command", raw: JSON.stringify({ type: "sync" } satisfies Command) });
       ackTimer.current = window.setTimeout(() => {
-        ws.onmessage = null;
-        ws.close();
+        worker.onmessage = null;
+        worker.terminate();
         dispatch({ type: "lost" });
       }, LOST_MS);
     }, ACK_MS);

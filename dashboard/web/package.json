@@ -3,9 +3,12 @@
   "private": true,
   "type": "module",
   "scripts": {
+    "sync-engine": "node scripts/sync-engine.mjs",
+    "predev": "npm run sync-engine",
     "dev": "concurrently --kill-others --names server,web \"npm:dev:server\" \"npm:dev:web\"",
     "dev:server": "cd ../.. && .venv\\Scripts\\python.exe -m uvicorn dashboard.server.app:app --port 8000",
     "dev:web": "vite",
+    "prebuild": "npm run sync-engine",
     "build": "tsc && vite build",
     "start": "npm run build && concurrently --kill-others --names server,web \"npm:dev:server\" \"vite preview\"",
     "e2e": "playwright test"

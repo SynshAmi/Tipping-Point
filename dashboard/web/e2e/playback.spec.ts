@@ -1,4 +1,4 @@
-import { expect, type Page, test, type WebSocketRoute } from "@playwright/test";
+import { expect, type Page, test } from "@playwright/test";
 
 const SPAN_S = 300;
 
@@ -73,7 +73,7 @@ async function startStorm(page: Page) {
 
 test.beforeEach(async ({ page }) => {
   await page.goto("/");
-  await expect(main(page)).toHaveText("Start");
+  await expect(main(page)).toHaveText("Start", { timeout: 30_000 });
 });
 
 test("waits for Start", async ({ page }) => {
@@ -286,37 +286,52 @@ test("controls used while viewing the past apply at the live time", async ({ pag
 });
 
 test.describe("with a broken connection", () => {
-  let toServer: (message: string) => boolean;
-  let client: WebSocketRoute;
-
   test.beforeEach(async ({ page }) => {
-    toServer = () => true;
-    await page.routeWebSocket("/ws/live", (ws) => {
-      client = ws;
-      const server = ws.connectToServer();
-      ws.onMessage((message) => {
-        if (toServer(String(message))) server.send(message);
-      });
+    await page.addInitScript(() => {
+      const OrigWorker = window.Worker;
+      (window as unknown as Record<string, unknown>).__dropCommand = null;
+      (window as unknown as Record<string, unknown>).__injectTick = null;
+      window.Worker = class extends OrigWorker {
+        constructor(url: string | URL, opts?: WorkerOptions) {
+          super(url, opts);
+          const origPost = this.postMessage.bind(this);
+          this.postMessage = (data: unknown) => {
+            const filter = (window as unknown as Record<string, ((d: unknown) => boolean) | null>).__dropCommand;
+            if (filter && !filter(data)) return;
+            origPost(data);
+          };
+          (window as unknown as Record<string, unknown>).__injectTick = (msg: unknown) => {
+            this.onmessage?.(new MessageEvent("message", { data: { type: "batch", messages: [msg] } }));
+          };
+        }
+      };
     });
     await page.goto("/");
-    await expect(main(page)).toHaveText("Start");
+    await expect(main(page)).toHaveText("Start", { timeout: 30_000 });
   });
 
   test("a lost command ends in the state of the server", async ({ page }) => {
     await main(page).click();
     await runTo(page, 2);
-    toServer = (message) => !message.includes("pause");
+    await page.evaluate(() => {
+      (window as unknown as Record<string, unknown>).__dropCommand = (d: { raw?: string }) =>
+        !String(d?.raw ?? "").includes("pause");
+    });
     await main(page).click();
     await page.waitForTimeout(1500);
     await expect(main(page)).toHaveText("Pause");
-    toServer = () => true;
+    await page.evaluate(() => {
+      (window as unknown as Record<string, unknown>).__dropCommand = null;
+    });
     await main(page).click();
     await expect(main(page)).toHaveText("Resume");
     await expectStopped(page);
   });
 
   test("a silent server is reported", async ({ page }) => {
-    toServer = () => false;
+    await page.evaluate(() => {
+      (window as unknown as Record<string, unknown>).__dropCommand = () => false;
+    });
     await main(page).click();
     await expect(page.getByRole("alert")).toContainText("connection lost", { timeout: 8000 });
   });
@@ -327,7 +342,10 @@ test.describe("with a broken connection", () => {
     await main(page).click();
     await expect(main(page)).toHaveText("Resume");
     const now = await time(page);
-    client.send(JSON.stringify({ type: "tick", mode: "running", t: now + 1, events: [] }));
+    await page.evaluate((nextT) => {
+      const inject = (window as unknown as Record<string, (m: unknown) => void>).__injectTick;
+      inject({ type: "tick", mode: "running", t: nextT, events: [] });
+    }, now + 1);
     await page.waitForTimeout(300);
     expect(await time(page)).toBe(now);
     await expect(main(page)).toHaveText("Resume");
