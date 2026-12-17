@@ -287,22 +287,26 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 - Date: 2026-12-18
 - Status: logged
 - Question: Does the headline tipping result (2 s burst at 10% capacity tips `sdk_default` at 80% load) and rescue behavior depend on bucket vs sliding-window accounting, debt floor (`-60 s` vs `0`), or `reject_cost` (`debit` vs `free`)?
-- Config + seed: Base `sdk_default`, `baseline_utilization=0.8`, `burst_capacity_fraction=0.1`, `failed_costs_quota=True`, burst durations `{2, 10, 30} s`, random burst-start offset `U[0, 1) s` per seed, seeds `1..5` (`experiments/run_e9.py`, raw CSVs `results/e9_main.csv`, `results/e9_rescue.csv`). Rescue sub-grid on all 39 tipped runs: switch at `burst_end + 60 s` to `retry_budget`, `admission_control` at `{50, 35, 25, 10}%` caps, and `backoff_jitter`. Follow-up checks: `bucket_debit_floor0` seeds `11..20`; `retry_after_jitter_s=10.0` at `10 s` burst seeds `1..5`.
-- Result (`results/e9_main.csv`, tipped `k/5` and median `final_goodput_ratio`):
+- Config + seed: Base `sdk_default`, `baseline_utilization=0.8`, `burst_capacity_fraction=0.1`, `failed_costs_quota=True`, burst durations `{2, 10, 30} s`, random burst-start offset `U[0, 1) s` per seed, seeds `1..5` (`experiments/run_e9.py`, raw CSVs `results/e9_main.csv`, `results/e9_rescue.csv`, `results/e9_drain_release.csv`). Rescue sub-grid on all 39 tipped runs: switch at `burst_end + 60 s` to `retry_budget`, `admission_control` at `{50, 35, 25, 10}%` caps, and `backoff_jitter` using sustained recovery (`recovered_at` and `post_rescue_goodput >= 0.9`). Drain-and-release: `admission_control` capped at `25%` or `50%` for `30 s`, then cap released (5 tipped runs each, `bucket_debit_floor60`, `10 s` burst, seeds `1..5`). Follow-up checks: `bucket_debit_floor0` seeds `11..20`; `retry_after_jitter_s=10.0` at `10 s` burst seeds `1..5`.
+- Result (`results/e9_main.csv`, tipped `k/5` and median `final_goodput_ratio` in parentheses; pre-burst `baseline_goodput = 16.27` tasks/s for all 5 modes below; `sliding_1s_debit` dropped as unstable at baseline with `baseline_goodput = 0.73` tasks/s):
 
 | Mode | 2 s burst | 10 s burst | 30 s burst |
 |---|---|---|---|
 | `bucket_debit_floor60` (current) | 5/5 (`0.07`) | 5/5 (`0.07`) | 5/5 (`0.06`) |
 | `bucket_debit_floor0` | 0/5 (`0.99`) | 3/5 (`0.51`) | 1/5 (`0.51`) |
 | `bucket_free` | 0/5 (`0.99`) | 0/5 (`0.99`) | 0/5 (`0.99`) |
-| `sliding_1s_debit` | 1/5 (`0.84`) | 5/5 (`0.00`) | 5/5 (`0.00`) |
 | `sliding_10s_debit` | 0/5 (`0.58`) | 5/5 (`0.54`) | 4/5 (`0.54`) |
 | `sliding_60s_debit` | 0/5 (`0.99`) | 0/5 (`0.99`) | 0/5 (`0.99`) |
 
+- Rescue (`results/e9_rescue.csv`, `bucket_debit_floor60`, 15 tipped runs, sustained `>= 0.9` recovery) & drain-and-release (`results/e9_drain_release.csv`, 5 tipped runs each):
+  - `retry_budget`: `15/15` rescued (`med_t=19 s`, `med_gp=0.99`, `med_429=0.018`).
+  - Static `admission_control` (`50/35/25/10%` caps): `0/15` sustained (`med_gp = 0.55, 0.39, 0.28, 0.12`, `med_429 = 0.112–0.195`; first-crossing only from transient backlog drain).
+  - `backoff_jitter`: `0/15` rescued (`med_gp=0.00`, `med_429=0.985`).
+  - Drain-and-release (`30 s` cap then off): `25%` cap rescues `4/5` (`med_t=30 s`, `med_gp=0.98`, `med_429=0.036`); `50%` cap rescues `0/5` (`med_gp=0.47`, `med_429=0.478`).
 - Self-audit findings & hypothesis verdicts:
   - `(a)` `bucket_debit_floor0` **refuted** (2 s recovers `15/15` across seeds `1..5` and `11..20`, so the 2 s headline depends on carry-over debt; however `10 s` and `30 s` still tip `5/10` on seeds `11..20` with median goodput `0.51`).
-  - `(b)` `sliding_10s_debit` / `sliding_60s_debit` **refuted for 10 s, confirmed for 60 s** (`sliding_60s_debit` recovers `5/5` at all durations; `sliding_10s_debit` tips `5/5` at 10 s and `4/5` at 30 s). Note: `sliding_1s_debit` is already unstable at 80% Poisson load before any burst (`baseline_goodput` `0.58–3.20` tasks/s vs `~16.0`), inflating post-rescue ratios (`8.63`).
+  - `(b)` `sliding_10s_debit` / `sliding_60s_debit` **refuted for 10 s, confirmed for 60 s** (`sliding_60s_debit` recovers `5/5` at all durations; `sliding_10s_debit` tips `5/5` at 10 s and `4/5` at 30 s).
   - `(c)` `retry_after_jitter_s=10.0` (10 s burst, seeds `1..5`): **confirmed** for `bucket_debit_floor60` (`5/5` stuck) and `sliding_1s_debit` (`5/5` stuck); **refuted** for `bucket_debit_floor0` (`0/5` stuck).
-  - `(d)` `admission_control` at `50/35/25/10%` caps: **refuted** for full recovery. On `bucket_debit_floor60` (`15` tipped runs), all four caps trigger a transient backlog-drain spike crossing 90% (`15/15` first-crossing) but permanently cap `post_rescue_goodput` at `0.55`, `0.39`, `0.28`, `0.12` with `rate_429 = 0.112–0.195`. Only `retry_budget` achieves `15/15` rescue with `0.99` goodput (`med_t=19 s`, `rate_429=0.018`). `backoff_jitter` rescues `0/15` (`0.00` goodput).
+  - `(d)` `admission_control` at `50/35/25/10%` caps: **refuted** for static caps (`0/15` sustained), **partially confirmed for drain-and-release** at `25%` (`4/5` rescued to `0.98` goodput after 30 s cap release, reversing our earlier "admission control can't rescue" E4b claim when a temporary <33% drain cap is used).
 - Plot: `results/e9.png`
-- Conclusion: The 2 s tipping headline depends on `-60 s` carry-over debt in a 1 s bucket (`floor0` and `10 s` sliding recover from 2 s, though both still tip at 10–30 s; `60 s` sliding and `free` always recover). Across all tipped modes, only `retry_budget` rescues to full (`0.99`) goodput.
+- Conclusion: The 2 s tipping headline depends on `-60 s` carry-over debt in a 1 s bucket (`floor0` and `10 s` sliding recover from 2 s, though both still tip at 10–30 s; `60 s` sliding and `free` always recover). `retry_budget` (`15/15`) and `25%` drain-and-release admission control (`4/5`) both rescue stuck runs to `>= 0.98` goodput, reversing our earlier claim that admission control cannot rescue.

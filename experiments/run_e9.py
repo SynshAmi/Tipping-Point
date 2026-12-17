@@ -65,6 +65,7 @@ def _run_main_one(mode_name: str, mode_kw: dict[str, Any], dur: float, seed: int
         "burst_duration_s": dur,
         "seed": seed,
         "burst_offset_s": round(offset, 4),
+        "baseline_goodput": round(s["baseline_goodput"], 4),
         "metastable": s["metastable"],
         "recovery_time_s": s["recovery_time_s"],
         "final_goodput_ratio": round(s["final_goodput_ratio"], 4),
@@ -115,14 +116,69 @@ def _run_rescue_one(
     rejected = np.array(series["requests_rejected"][switch_s:end_s])
     post_goodput = float(np.mean(series["tasks_completed"][end_s - 120 : end_s])) / baseline
     rate_429 = float(rejected.sum() / sent.sum()) if sent.sum() > 0 else 0.0
+    sustained = (recovered_at is not None) and (post_goodput >= cfg.recovered_threshold)
 
     return {
         "mode": mode_name,
         "burst_duration_s": dur,
         "seed": seed,
         "rescue_policy": rescue_label,
-        "rescued": recovered_at is not None,
-        "time_to_recover_s": recovered_at - switch_s if recovered_at else None,
+        "rescued": sustained,
+        "first_crossing": recovered_at is not None,
+        "time_to_recover_s": recovered_at - switch_s if sustained else None,
+        "post_rescue_goodput": round(post_goodput, 4),
+        "post_rescue_429_rate": round(rate_429, 4),
+    }
+
+
+def _run_drain_release_one(cap: float, seed: int) -> dict[str, Any]:
+    """Switch to admission_control with `cap` for 30 s, then release cap."""
+    dur = 10.0
+    offset = _burst_offset(seed)
+    cfg = Config(
+        policy="sdk_default",
+        baseline_utilization=0.8,
+        burst_capacity_fraction=0.1,
+        burst_duration_s=dur,
+        warmup_s=60.0 + offset,
+        failed_costs_quota=True,
+        admission_cap=cap,
+        seed=seed,
+    )
+    switch_s = int(cfg.burst_start_s + dur) + SWITCH_AFTER_BURST_END_S
+    release_s = switch_s + 30
+    end_s = switch_s + RESCUE_WINDOW_S
+
+    sim = Simulation(cfg)
+    sim.run_until(switch_s)
+    sim.set_policy("admission_control")
+    sim.run_until(release_s)
+    sim.config.admission_cap = None
+    sim.set_policy("admission_control")
+    sim.run_until(end_s)
+
+    res = sim.result()
+    series = res["series"]
+    baseline = res["summary"]["baseline_goodput"]
+    rolling = series["rolling_goodput"]
+    recovered_at = next(
+        (
+            t
+            for t in range(switch_s + 1, end_s + 1)
+            if rolling[t - 1] >= cfg.recovered_threshold * baseline
+        ),
+        None,
+    )
+    sent = np.array(series["requests_sent"][switch_s:end_s])
+    rejected = np.array(series["requests_rejected"][switch_s:end_s])
+    post_goodput = float(np.mean(series["tasks_completed"][end_s - 120 : end_s])) / baseline
+    rate_429 = float(rejected.sum() / sent.sum()) if sent.sum() > 0 else 0.0
+    sustained = (recovered_at is not None) and (post_goodput >= cfg.recovered_threshold)
+    return {
+        "cap": cap,
+        "seed": seed,
+        "rescued": sustained,
+        "time_to_recover_s": recovered_at - switch_s if sustained else None,
         "post_rescue_goodput": round(post_goodput, 4),
         "post_rescue_429_rate": round(rate_429, 4),
     }
@@ -201,7 +257,17 @@ def main() -> None:
             writer.writerows(rescue_rows)
 
     _plot(main_rows, rescue_rows)
-    print(f"Main runs: {len(main_rows)}, Tipped: {len(tipped_runs)}, Rescue runs: {len(rescue_rows)}")
+
+    drain_tasks = [(cap, s) for cap in (0.25, 0.50) for s in SEEDS]
+    with multiprocessing.Pool() as pool:
+        drain_rows = pool.starmap(_run_drain_release_one, drain_tasks)
+    out_drain = Path("results/e9_drain_release.csv")
+    with out_drain.open("w", newline="", encoding="utf-8") as f:
+        writer = csv.DictWriter(f, fieldnames=list(drain_rows[0].keys()))
+        writer.writeheader()
+        writer.writerows(drain_rows)
+
+    print(f"Main runs: {len(main_rows)}, Tipped: {len(tipped_runs)}, Rescue runs: {len(rescue_rows)}, Drain-release: {len(drain_rows)}")
 
 
 if __name__ == "__main__":
