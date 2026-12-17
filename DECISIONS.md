@@ -243,3 +243,7 @@ Format: decision · why · rejected alternatives.
 - **Inspected:** `openai/_base_client.py` (`BaseClient._should_retry` and `_http_stop_reason`).
 - **Behavior:** `_http_stop_reason` checks `response.headers.get("x-should-retry")` before status codes; `"false"` returns `"non_retryable"` even on HTTP `429`, so `_should_retry` returns `False` and the SDK stops retrying immediately.
 - **Decision:** When `gateway` `retry_budget` sheds a client retry, it returns HTTP `429` with `"x-should-retry": "false"`; responses forwarded from upstream keep their original headers.
+
+### D44 — E5 in-process mock caveat
+- **Caveat:** E5 ran `realhttp.mock` in a background thread inside the load generator process (before D42 subprocess isolation).
+- **Impact:** E5's results are not affected: baseline HTTP send rate hit `83.40 req/s` (`104.2%` of the `80.0 req/s` target, within 5%), and the independence check showed `4/4` configs matched sim verdicts (`3/3` per config) and median recovery times (`11.0 s`, `16.0 s`, `15.0 s`; `0.0%` diff) while `c2_sdk_off` seed 1 still differed from sim on `292/430` per-second goodput values (`max_abs_diff=8.0`, `mean_abs_diff=1.2581`).

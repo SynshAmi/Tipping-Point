@@ -1,8 +1,7 @@
 """Tests for gateway v0."""
 
 from fastapi.testclient import TestClient
-import httpx
-import httpx2
+import httpx2 as httpx
 import openai
 from openai import OpenAI, RateLimitError
 import pytest
@@ -105,10 +104,10 @@ def test_retry_after_jitter_widens_within_bounds() -> None:
 def test_sdk_client_stops_retrying_on_x_should_retry_false() -> None:
     gw_calls = 0
 
-    def handler(request: httpx2.Request) -> httpx2.Response:
+    def handler(request: httpx.Request) -> httpx.Response:
         nonlocal gw_calls
         gw_calls += 1
-        return httpx2.Response(
+        return httpx.Response(
             429,
             json={"error": {"message": "shed", "type": "rate_limit_error"}},
             headers={"Retry-After": "0.01", "x-should-retry": "false"},
@@ -118,7 +117,7 @@ def test_sdk_client_stops_retrying_on_x_should_retry_false() -> None:
         api_key="mock",
         base_url="http://gw.local/v1",
         max_retries=2,
-        http_client=openai.DefaultHttpxClient(transport=httpx2.MockTransport(handler)),
+        http_client=openai.DefaultHttpxClient(transport=httpx.MockTransport(handler)),
     )
     with pytest.raises(RateLimitError):
         client.chat.completions.create(

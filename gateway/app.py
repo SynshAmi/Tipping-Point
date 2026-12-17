@@ -7,7 +7,7 @@ from typing import Any, Callable
 
 from fastapi import FastAPI, HTTPException, Request, Response
 from fastapi.responses import JSONResponse
-import httpx
+import httpx2 as httpx
 import numpy as np
 from pydantic import BaseModel
 from starlette.requests import ClientDisconnect
