@@ -26,6 +26,7 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | E5 | Do sim predictions match real-HTTP runs within ±20%? | 3 | logged |
 | E6 | (Optional) Does a real local model change the results? | 3 | Planned |
 | E7 | Does the gateway rescue stuck runs with ≤ 5% overhead? | 3 | logged (FAIL) |
+| E7b | Does gateway v0 with subprocess isolation and fail-fast shed pass E7? | 3 | logged |
 
 ## Log
 
@@ -217,3 +218,29 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
   - Gateway `retry_budget` (`e7_noburst_budget`): mean goodput `12.0568` tasks/s (`6.1405`, `16.2784`, `13.7514`), mean p95 latency `19.6886 s`.
   - Goodput ratio `74.92%` (`25.08%` overhead, fails `>= 95%`), added p95 latency `+14.3449 s` (**FAIL**).
 - Conclusion: **FAIL** — `gateway` v0 improves final goodput (`0.39` vs `0.09` direct) and rescues `2/3` runs in Config 5, but fails both prevention (`3/3` stuck in Config 3, `2/3` stuck in Config 4) and normal-load overhead (`74.92%` goodput, `+14.34 s` p95) because shedding a retry with `429` causes unmodified `sdk_default` clients to sleep `5 s` and retry again rather than failing fast.
+
+### E7b — Gateway v0 rerun with subprocess isolation and fail-fast shedding (`x-should-retry: false`)
+- Date: 2026-12-17
+- Status: logged
+- Question: With GIL-free subprocess isolation (D42) and `x-should-retry: false` on shed retries (D43), does `gateway` v0 prevent and rescue stuck runs with `<= 5%` normal-load overhead?
+- Config + seed: Real HTTP, unmodified `AsyncOpenAI(max_retries=2)` clients, `failed_costs_quota=True` at mock (`6000 RPM`, `7,000,000 TPM`), burst `0.2` for `10s`, 80% utilization, seeds `1..3` (`experiments/run_e7.py`, raw JSONs in `results/real/e7b_*.json`).
+- Prediction (written before running):
+  - Config 1 (direct, E5 c1) and Config 2 (gateway `passthrough`): `3/3` stuck.
+  - Config 3 (gateway `retry_budget`) and Config 4 (gateway `retry_budget` + `retry_after_jitter_s=2`): `0/3` stuck (prevent collapse).
+  - Config 5 (rescue: `passthrough` -> `retry_budget` at `burst_end + 60 s`): `0/3` stuck (`3/3` rescued).
+  - Overhead (no burst, seeds `1..3`): both `passthrough` vs direct and `retry_budget` vs direct have goodput `>= 95%` (`<= 5%` overhead).
+- Result:
+
+| Config | Stuck (3 seeds) | Median recovery | Median final goodput ratio | Pass |
+|---|---|---|---|---|
+| 1. Direct to mock (no gateway, E5 c1) | 3/3 | — | 0.0856 | — |
+| 2. Gateway `passthrough` | 3/3 | — | 0.0000 | — |
+| 3. Gateway `retry_budget` | 0/3 | 16.0 s | 0.9980 | **PASS** |
+| 4. Gateway `retry_budget` + `jitter=2s` | 0/3 | 16.0 s | 0.9980 | **PASS** |
+| 5. Rescue (`passthrough` -> `retry_budget`) | 3/3 | — | 0.0000 | **FAIL** (rescue) |
+
+- Normal-load overhead (no burst, seeds `1..3`):
+  - Direct (`e7b_noburst_direct`): mean goodput `16.0901` tasks/s (`16.0459`, `16.2703`, `15.9541`), mean p95 latency `5.3130 s`.
+  - Gateway `passthrough` (`e7b_noburst_passthrough`): mean goodput `16.0928` tasks/s (`16.0432`, `16.2784`, `15.9568`), **`100.02%`** of direct, added p95 latency **`+0.0303 s`** (**PASS**).
+  - Gateway `retry_budget` (`e7b_noburst_budget`): mean goodput `16.0928` tasks/s (`16.0459`, `16.2757`, `15.9568`), **`100.02%`** of direct, added p95 latency **`+0.0307 s`** (**PASS**).
+- Conclusion: **PASS** on prevention and overhead (`0/3` stuck in Configs 3 and 4 vs `3/3` stuck in Configs 1 and 2; `100.02%` normal-load goodput and `+0.031 s` p95 latency), while Config 5 (mid-incident rescue from `passthrough`) stayed stuck `3/3` because forwarding 80 first-attempts/s cannot clear a `-6,000` debt floor within 300 s.
