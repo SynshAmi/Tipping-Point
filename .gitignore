@@ -25,3 +25,4 @@ results/E2*/
 # Dashboard web
 node_modules/
 test-results/
+dashboard/web/public/py/

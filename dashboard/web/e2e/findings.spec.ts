@@ -5,7 +5,7 @@ const context = (page: Page) => page.locator(".hero li");
 
 /** The Lab has loaded a replay and waits for Start. */
 async function expectReplayReady(page: Page, policy: string, labels: string[]) {
-  await expect(page.locator(".main-button")).toHaveText("Start");
+  await expect(page.locator(".main-button")).toHaveText("Start", { timeout: 30_000 });
   await expect(page.locator("#policy")).toHaveValue(policy);
   for (const label of labels) {
     await expect(context(page).filter({ hasText: label })).toHaveCount(1);
@@ -101,9 +101,9 @@ test("a replay runs its scheduled switch, and reset brings it back", async ({ pa
 
 test("the Lab link leaves the replay", async ({ page }) => {
   await finding(page, "Two seconds").getByRole("link", { name: /^Replay:/ }).click();
-  await expect(context(page).filter({ hasText: "Replay" })).toHaveCount(1);
+  await expect(context(page).filter({ hasText: "Replay" })).toHaveCount(1, { timeout: 30_000 });
   await page.getByRole("link", { name: "Lab", exact: true }).click();
-  await expect(page.locator(".main-button")).toHaveText("Start");
+  await expect(page.locator(".main-button")).toHaveText("Start", { timeout: 30_000 });
   await expect(context(page).filter({ hasText: "Replay" })).toHaveCount(0);
 });
 

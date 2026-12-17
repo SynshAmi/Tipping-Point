@@ -49,6 +49,11 @@ export function Hero({ state, settings, burst, tick, events, children }: Props) 
               ? `Baseline ${baseline.toFixed(1)} tasks/s, measured in a 2-minute warmup`
               : `${(ratio * baseline).toFixed(1)} tasks/s · ${percent(ratio)} of normal${note ? ` · ${note}` : ""}`}
           </p>
+          {state.behind && (
+            <p className="readout">
+              {`Your device can't keep up at ${state.behind}x, try ${state.behind === 20 ? 5 : 1}x`}
+            </p>
+          )}
         </div>
         <ul className="context" aria-label="Current setup">
           <li>{POLICIES[settings.policy]}</li>
