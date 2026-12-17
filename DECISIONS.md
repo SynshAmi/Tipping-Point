@@ -261,3 +261,7 @@ Format: decision · why · rejected alternatives.
 - **02 (Tipping):** `policy="sdk_default"`, `failed_costs_quota=True`, `burst_capacity_fraction=0.1`, `burst_duration_s=2.0`, `seed=1` ("Replay: 2 s burst at 10% capacity").
 - **03 (Prediction):** `policy="sdk_default"`, `failed_costs_quota=True`, `baseline_utilization=0.7`, `max_retries=2`, `seed=1` ("Replay: 70% load, max retries 2").
 - **04 (Policies):** `policy="sdk_default"`, `failed_costs_quota=True`, `policy_switch_at=[90, "retry_budget"]`, `seed=1` ("Replay: stuck on SDK default → switch to retry budget").
+
+### D48 — Deployed site is fully static (Pyodide Web Worker)
+- **Decision:** The deployed site runs the simulation inside a Pyodide Web Worker (`dashboard/web/src/lab/engine.worker.ts`) using engine files copied from `tippingpoint/` and `dashboard/server/live.py` at build time (`scripts/sync-engine.mjs`), `numpy` from jsDelivr Pyodide CDN, and the vendored `simpy-4.1.2` wheel in `public/wheels/`.
+- **Impact:** The deployed site is 100% static (Cloudflare Pages only, no `VITE_API_URL`, no Render backend). `dashboard/server/` and its tests are kept for local dev and parity reference, and are no longer used by the deployed site.

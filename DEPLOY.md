@@ -1,32 +1,23 @@
-# Deploy Tipping Point (Render + Cloudflare Pages)
+# Deploy Tipping Point (Static on Cloudflare Pages)
 
-Target architecture: static React frontend on **Cloudflare Pages** (free) + FastAPI/WebSocket backend on **Render** (free tier).
+The site is **100% static** — the Lab runs the Python SimPy simulation directly in the visitor's browser via Pyodide in a Web Worker, and Findings/CLI load from build-time static JSON. No backend server is needed.
 
-## 1. Accounts & GitHub
-1. Create free accounts on [Render](https://render.com) and [Cloudflare](https://dash.cloudflare.com).
-2. Connect your GitHub account and grant access to this repository.
-
-## 2. Deploy the Backend First (Render)
-1. In Render, click **New → Blueprint** (or **New → Web Service**), select this repo, and let it read `render.yaml`.
-2. Leave `ALLOWED_ORIGIN` blank for now and click **Apply / Create Web Service**.
-3. Wait for the build (`pip install -e .`) and copy your Render URL (e.g. `https://tipping-point-api.onrender.com`).
-4. Verify: open `https://tipping-point-api.onrender.com/health` — it returns `{"status":"ok"}`.
-
-## 3. Deploy the Frontend (Cloudflare Pages)
-1. In Cloudflare Dashboard, go to **Workers & Pages → Create → Pages → Connect to Git** and pick this repo.
-2. Set:
+## 1. Deploy to Cloudflare Pages
+1. Create a free account on [Cloudflare](https://dash.cloudflare.com) and connect your GitHub repository.
+2. Go to **Workers & Pages → Create → Pages → Connect to Git** and select `Tipping-Point`.
+3. Set:
+   - **Production branch:** `main`
    - **Root directory:** `dashboard/web`
-   - **Build command:** `npm run build`
+   - **Build command:** `npm run build` (runs `sync-engine.mjs` + `tsc && vite build`)
    - **Build output directory:** `dist`
-3. Under **Environment variables (Production)**, add:
-   - `VITE_API_URL` = `https://tipping-point-api.onrender.com` (your Render URL, no trailing slash).
-4. Click **Save and Deploy**. Copy your Pages URL (e.g. `https://tipping-point.pages.dev`).
-5. SPA routing (`/findings`, `/how-it-works`, `/cli`) is handled automatically by `dashboard/web/public/_redirects`.
+4. No environment variables are required (`VITE_API_URL` is no longer used).
+5. Click **Save and Deploy**. SPA routing (`/findings`, `/how-it-works`, `/cli`) is handled by `dashboard/web/public/_redirects`.
 
-## 4. Connect CORS & Verify
-1. Back in Render → **Environment**, set `ALLOWED_ORIGIN` = `https://tipping-point.pages.dev` and save (Render redeploys).
-2. Open your Pages URL, visit `/findings`, `/how-it-works`, `/cli` (all load from static JSON even while Render sleeps), and run the Lab demo (`Start` → `Inject burst` → `STUCK.` → switch to `Retry budget` → `HEALTHY.`).
+## 2. Verify
+1. Open your Pages URL (`https://<project>.pages.dev`).
+2. Visit `/findings`, `/how-it-works`, and `/cli` (load instantly from static assets).
+3. On `/` (Lab), wait for the one-time Pyodide engine download (~10 MB, cached by the browser), then run `Start` → `Inject burst` → `STUCK.` → switch to `Retry budget` → `HEALTHY.`.
 
-## 5. Keep-Warm Monitor & Free-Hour Limit
-- Render's free tier provides **750 free instance hours/month** per workspace and spins down after **15 minutes** of inactivity (~1 min cold start; the Lab shows *"Waking up the lab, this can take up to a minute"* while retrying).
-- To avoid cold starts during demos, create a free [UptimeRobot](https://uptimerobot.com) HTTP monitor pinging `https://tipping-point-api.onrender.com/health` every **5 minutes**. Note that keeping one service awake 24/7 uses ~720–744 of your 750 monthly free hours.
+## 3. Retire Render & UptimeRobot (if previously set up)
+- **Render:** Open your Render dashboard → select `tipping-point-api` → **Settings → Delete Web Service** (no backend is needed anymore).
+- **UptimeRobot:** Open your UptimeRobot dashboard → delete the `/health` monitor.
