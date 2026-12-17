@@ -17,6 +17,7 @@ dependencies = [
     "httpx",
     "httpx2==2.18.1",
     "openai",
+    "pyyaml",
 ]
 
 [tool.setuptools.packages.find]

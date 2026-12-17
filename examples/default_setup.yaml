@@ -1,0 +1,10 @@
+rpm_limit: 6000
+tpm_limit: 7000000
+utilization: 0.8
+calls_per_task: 5
+base_context_tokens: 500
+context_tokens_per_step: 300
+policy: sdk_default
+max_retries: 2
+retry_after_s: 5.0
+failed_costs_quota: true
