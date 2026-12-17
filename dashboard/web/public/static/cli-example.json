@@ -1,0 +1,62 @@
+{
+  "setup_yaml": "rpm_limit: 6000\ntpm_limit: 7000000\nutilization: 0.8\ncalls_per_task: 5\nbase_context_tokens: 500\ncontext_tokens_per_step: 300\npolicy: sdk_default\nmax_retries: 2\nretry_after_s: 5.0\nfailed_costs_quota: true\n",
+  "report": {
+    "setup": {
+      "rpm_limit": 6000,
+      "tpm_limit": 7000000,
+      "baseline_utilization": 0.8,
+      "calls_per_task": 5,
+      "base_context_tokens": 500,
+      "context_tokens_per_step": 300,
+      "policy": "sdk_default",
+      "max_retries": 2,
+      "retry_after_s": 5.0,
+      "failed_costs_quota": true
+    },
+    "tipping_point": {
+      "total_cells": 25,
+      "stuck_cells": 20,
+      "stuck_runs": 61,
+      "total_runs": 75,
+      "shortest_stuck_duration_s": {
+        "0.1": 2.0,
+        "0.2": 2.0,
+        "0.3": 5.0,
+        "0.5": 5.0,
+        "0.7": 20.0
+      }
+    },
+    "model_bracket": {
+      "simple_formula_value": 2.4,
+      "simple_formula_stuck": true,
+      "fluid_model_stuck": true
+    },
+    "recommendation": {
+      "policy": "retry_budget",
+      "total_cells": 25,
+      "stuck_cells": 0,
+      "stuck_runs": 0,
+      "total_runs": 75,
+      "shortest_stuck_duration_s": {
+        "0.1": null,
+        "0.2": null,
+        "0.3": null,
+        "0.5": null,
+        "0.7": null
+      }
+    },
+    "validation": {
+      "e5": "Same verdict as the simulation in all 12 real-HTTP runs with the official OpenAI SDK; median recovery identical at 1 s resolution.",
+      "e7b_e7c": "The gateway prevented 3/3 and rescued 3/3 collapses; normal-load throughput 100% of direct, +0.03 s p95.",
+      "failed_costs_quota_source": "https://help.openai.com/en/articles/5955598-api-rate-limits",
+      "limitations": [
+        "Simulation only: runs on a SimPy virtual clock, not live HTTP calls.",
+        "Single provider: no multi-provider routing or failover.",
+        "Output tokens are not modeled; only input/context tokens count toward TPM.",
+        "1 s token buckets are documented as possible by OpenAI, but remain stricter than a 60 s sliding window.",
+        "Zero normal-load overhead was measured at 80% utilization and may differ closer to 100% load."
+      ]
+    }
+  },
+  "markdown": "# Tipping Point Analysis\n\n## Setup\n- Policy: `sdk_default` (`max_retries=2`, `retry_after_s=5.0`)\n- Capacity: `6000` RPM, `7000000` TPM, `80%` utilization\n- Tasks: `5` calls/task, `500` + `300` tokens/step\n- `failed_costs_quota`: `True` ([OpenAI rate-limit guide](https://help.openai.com/en/articles/5955598-api-rate-limits))\n\n## 1. Tipping point\nGrid: capacity fractions 10%, 20%, 30%, 50%, 70%; durations 2, 5, 10, 20, 30 s; 3 seeds per cell.\n`sdk_default` stayed stuck (>= 2/3 seeds) in **20/25** grid cells (61/75 runs).\n\n| Capacity left during burst | Shortest burst that got stuck (>= 2/3 seeds) |\n|---|---|\n| 10% | 2 s |\n| 20% | 2 s |\n| 30% | 5 s |\n| 50% | 5 s |\n| 70% | 20 s |\n\n## 2. Model bracket\n- Simple formula (`u * (1 + r) = 2.4`): **STUCK**\n- Fluid model (`max A(p) >= C`): **STUCK**\nBoth models agree the setup will get stuck.\n\n## 3. Recommendation\n`retry_budget` recovered in all 25 cells (0/75 runs stuck).\n\n## 4. Validation note & limitations\n- **E5:** Same verdict as the simulation in all 12 real-HTTP runs with the official OpenAI SDK; median recovery identical at 1 s resolution.\n- **E7b/E7c:** The gateway prevented 3/3 and rescued 3/3 collapses; normal-load throughput 100% of direct, +0.03 s p95.\n\nLimitations:\n- Simulation only: runs on a SimPy virtual clock, not live HTTP calls.\n- Single provider: no multi-provider routing or failover.\n- Output tokens are not modeled; only input/context tokens count toward TPM.\n- 1 s token buckets are documented as possible by OpenAI, but remain stricter than a 60 s sliding window.\n- Zero normal-load overhead was measured at 80% utilization and may differ closer to 100% load.\n"
+}
