@@ -80,7 +80,7 @@ if "/sim" not in sys.path:
 
     const params = new URLSearchParams(search);
     const replay = params.get("replay");
-    const messages = JSON.parse(initFn(replay));
+    const messages = JSON.parse(initFn(replay ?? ""));
     self.postMessage({ type: "batch", messages });
   } catch (err) {
     self.postMessage({
