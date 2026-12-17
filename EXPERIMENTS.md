@@ -27,6 +27,7 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | E6 | (Optional) Does a real local model change the results? | 3 | Planned |
 | E7 | Does the gateway rescue stuck runs with ≤ 5% overhead? | 3 | logged (FAIL) |
 | E7b | Does gateway v0 with subprocess isolation and fail-fast shed pass E7? | 3 | logged |
+| E7c | Does gateway v0 rescue stuck runs (Config 5) after fixing `httpx` stall? | 3 | logged |
 
 ## Log
 
@@ -243,4 +244,19 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
   - Direct (`e7b_noburst_direct`): mean goodput `16.0901` tasks/s (`16.0459`, `16.2703`, `15.9541`), mean p95 latency `5.3130 s`.
   - Gateway `passthrough` (`e7b_noburst_passthrough`): mean goodput `16.0928` tasks/s (`16.0432`, `16.2784`, `15.9568`), **`100.02%`** of direct, added p95 latency **`+0.0303 s`** (**PASS**).
   - Gateway `retry_budget` (`e7b_noburst_budget`): mean goodput `16.0928` tasks/s (`16.0459`, `16.2757`, `15.9568`), **`100.02%`** of direct, added p95 latency **`+0.0307 s`** (**PASS**).
-- Conclusion: **PASS** on prevention and overhead (`0/3` stuck in Configs 3 and 4 vs `3/3` stuck in Configs 1 and 2; `100.02%` normal-load goodput and `+0.031 s` p95 latency), while Config 5 (mid-incident rescue from `passthrough`) stayed stuck `3/3` because forwarding 80 first-attempts/s cannot clear a `-6,000` debt floor within 300 s.
+- Conclusion: **PASS** on prevention and overhead (`0/3` stuck in Configs 3 and 4 vs `3/3` stuck in Configs 1 and 2; `100.02%` normal-load goodput and `+0.031 s` p95 latency), while Config 5 (mid-incident rescue from `passthrough`) stayed stuck `3/3` because `gateway`'s `httpx.AsyncClient` wedged `~100–520` upstream connections during the post-burst retry wave (leaving `mock` `req_tokens=+99.0` at `~15 req/s` and `6,930` requests in flight in the client).
+
+### E7c — Config 5 rescue rerun after `httpx2` fix in `gateway`
+- Date: 2026-12-17
+- Status: logged
+- Question: With `gateway` using `httpx2.AsyncClient` (fixing the `httpx` post-burst connection stall), does Config 5 (`passthrough` -> `retry_budget` at `burst_end + 60 s`) rescue `3/3` stuck runs?
+- Config + seed: `sdk_default`, `failed_costs_quota=True`, burst `0.2` for `10s`, 80% utilization, switch at `t=190 s`, seeds `1..3` (raw JSONs in `results/real/e7c_c5_rescue_s*.json`).
+- Result:
+
+| Seed | Stuck | Recovery (from burst end) | Time after switch | Final goodput ratio | Gateway forwarded | Shed retries |
+|---|---|---|---|---|---|---|
+| 1 | No | 75.0 s | 15.0 s | 0.9837 | 34978 | 293 |
+| 2 | No | 76.0 s | 16.0 s | 0.9954 | 34998 | 258 |
+| 3 | No | 76.0 s | 16.0 s | 1.0216 | 34656 | 373 |
+
+- Conclusion: **PASS** — `3/3` stuck runs rescued (`0/3` stuck, median recovery `76.0 s` from burst end = `16.0 s` after switch, vs matching sim `78.0 s` = `18.0 s` after switch).
