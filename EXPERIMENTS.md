@@ -295,7 +295,7 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | `bucket_debit_floor60` (current) | 5/5 (`0.07`) | 5/5 (`0.07`) | 5/5 (`0.06`) |
 | `bucket_debit_floor0` | 0/5 (`0.99`) | 3/5 (`0.51`) | 1/5 (`0.51`) |
 | `bucket_free` | 0/5 (`0.99`) | 0/5 (`0.99`) | 0/5 (`0.99`) |
-| `sliding_10s_debit` | 0/5 (`0.58`) | 5/5 (`0.54`) | 4/5 (`0.54`) |
+| `sliding_10s_debit` | 0/5 (`0.58`; 3/5 relapsed) | 5/5 (`0.54`) | 4/5 (`0.54`) |
 | `sliding_60s_debit` | 0/5 (`0.99`) | 0/5 (`0.99`) | 0/5 (`0.99`) |
 
 - Rescue (`results/e9_rescue.csv`, `bucket_debit_floor60`, 15 tipped runs, sustained `>= 0.9` recovery) & drain-and-release (`results/e9_drain_release.csv`, 5 tipped runs each):
