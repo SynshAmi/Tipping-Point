@@ -174,10 +174,12 @@ def run_p2_debit(
     reps: int = 3,
     gap_s: float = 2.0,
     max_wait_s: float = 70.0,
+    poll_interval_s: float | None = None,
 ) -> dict[str, Any]:
     """Compare idle vs 2x-rate hammer while throttled, repeated `reps` times."""
     rate_s = rpm_limit / 60.0
-    poll_interval_s = max(0.5, 1.0 / rate_s)
+    if poll_interval_s is None:
+        poll_interval_s = max(0.5, 1.0 / rate_s)
     hammer_interval_s = 1.0 / (2.0 * rate_s)
 
     idle_times: list[float] = []
@@ -328,12 +330,20 @@ def main() -> None:
     prober = LimiterProber(args.base_url, api_key, args.model)
     try:
         p1 = run_p1_window(prober, rpm_limit=args.rpm, duration_s=args.p1_s)
-        print("P1:", p1)
-        time.sleep(5.0)
-        p2 = run_p2_debit(prober, rpm_limit=args.rpm, hammer_s=6.0, reps=3, gap_s=5.0, max_wait_s=70.0)
-        print("P2:", p2)
+        print("P1:", p1, flush=True)
+        time.sleep(65.0)
+        p2 = run_p2_debit(
+            prober,
+            rpm_limit=args.rpm,
+            hammer_s=6.0,
+            reps=3,
+            gap_s=65.0,
+            max_wait_s=65.0,
+            poll_interval_s=3.0,
+        )
+        print("P2:", p2, "total_reqs:", len(prober.records), flush=True)
         inferred = classify_mode(p1, p2, rpm_limit=args.rpm)
-        print("Inferred closest E9 mode:", inferred)
+        print("Inferred closest E9 mode:", inferred, flush=True)
     finally:
         save_records(prober.records, args.out)
         prober.close()
