@@ -164,8 +164,9 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 - Date: 2026-12-16
 - Status: logged
 - Question: Which policies prevent collapse under `failed_costs_quota` only (same conditions as E4b)?
-- Config + seed: `{sdk_default, backoff_jitter, retry_budget, circuit_breaker, admission_control}`, `failed_costs_quota=True` only, burst `0.2` for `30s` vs no burst (`sdk_default` and `no_retry` baselines), `seed` in `{1..10}` (110 runs, `experiments/run_e4f.py`)
+- Config + seed: `{no_retry, sdk_default, backoff_jitter, retry_budget, circuit_breaker, admission_control}`, `failed_costs_quota=True` only, burst `0.2` for `30s` vs no burst (`sdk_default` and `no_retry` baselines), `seed` in `{1..10}` (120 runs, `experiments/run_e4f.py`)
 - Result (numbers only, `results/E4f.csv`):
+  - `no_retry`: `fraction_metastable=0.00`, `median_recovery_time_s=14.5`, `median_final_goodput_ratio=0.9974`, `median_tasks_shed=0`, `vs_sdk_pct=100.00%`, `vs_no_retry_pct=100.00%`, `norm_shed_pct=0.00%`, `norm_fail_pct=0.00%`
   - `sdk_default`: `fraction_metastable=1.00`, `median_recovery_time_s=null`, `median_final_goodput_ratio=0.0579`, `median_tasks_shed=0`, `vs_sdk_pct=100.00%`, `vs_no_retry_pct=100.00%`, `norm_shed_pct=0.00%`, `norm_fail_pct=0.00%`
   - `backoff_jitter`: `fraction_metastable=1.00`, `median_recovery_time_s=null`, `median_final_goodput_ratio=0.0000`, `median_tasks_shed=0`, `vs_sdk_pct=100.00%`, `vs_no_retry_pct=100.00%`, `norm_shed_pct=0.00%`, `norm_fail_pct=0.00%`
   - `retry_budget`: `fraction_metastable=0.00`, `median_recovery_time_s=16.0`, `median_final_goodput_ratio=0.9974`, `median_tasks_shed=0`, `vs_sdk_pct=100.00%`, `vs_no_retry_pct=100.00%`, `norm_shed_pct=0.00%`, `norm_fail_pct=0.00%`

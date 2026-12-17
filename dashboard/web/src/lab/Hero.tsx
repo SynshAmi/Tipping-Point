@@ -36,13 +36,18 @@ export function Hero({ state, settings, burst, tick, events, children }: Props) 
             ))}
           </p>
           <p className="visually-hidden" role="status">{`Status: ${status}`}</p>
-          <div className="goodput-bar">
+          <div
+            className="goodput-bar"
+            aria-hidden={status === "ready" || undefined}
+            style={status === "ready" ? { visibility: "hidden" } : undefined}
+          >
             <div style={{ transform: `scaleX(${Math.min(1, ratio)})` }} />
           </div>
           {/* Both numbers use the window of the status rule, so they always agree. */}
           <p className="readout" role={state.connection === "lost" ? "alert" : undefined}>
-            {(ratio * baseline).toFixed(1)} tasks/s · {percent(ratio)} of normal
-            {note && ` · ${note}`}
+            {status === "ready" && state.connection !== "lost"
+              ? `Baseline ${baseline.toFixed(1)} tasks/s, measured in a 2-minute warmup`
+              : `${(ratio * baseline).toFixed(1)} tasks/s · ${percent(ratio)} of normal${note ? ` · ${note}` : ""}`}
           </p>
         </div>
         <ul className="context" aria-label="Current setup">

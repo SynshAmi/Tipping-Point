@@ -81,7 +81,7 @@
   text-underline-offset: 4px;
 }
 
-/* Loop diagram: palette colors only, lemon marks the sustaining loop. */
+/* Loop diagram: glacier + navy for normal steps, lemon only for quota + loop arrows. */
 .hiw-diagram {
   margin: 0 0 calc(var(--space) * 3);
 }
@@ -93,8 +93,8 @@
 }
 
 .diag-box {
-  fill: var(--panel);
-  stroke: var(--ink);
+  fill: #62a7ea;
+  stroke: #0c1b48;
   stroke-width: 1.5px;
 }
 
@@ -104,41 +104,34 @@
   stroke-width: 1.5px;
 }
 
-.diag-loop-frame {
-  fill: none;
-  stroke: var(--ink);
-  stroke-width: 1px;
-  stroke-dasharray: 4 4;
-}
-
 .diag-label {
-  fill: var(--ink);
+  fill: #0c1b48;
   font: 600 13px / 1.2 var(--font-body);
 }
 
-.diag-label-lemon {
-  fill: var(--on-accent);
-}
-
 .diag-tag {
-  fill: var(--ink-muted);
-  font: 600 11px / 1 var(--font-body);
+  fill: var(--accent);
+  stroke: #0c1b48;
+  stroke-width: 3px;
+  paint-order: stroke;
+  font: 700 12px / 1 var(--font-body);
   letter-spacing: 0.08em;
   text-transform: uppercase;
 }
 
 .diag-line {
   stroke: var(--ink);
-  stroke-width: 1.5px;
-}
-
-.diag-line-lemon {
-  stroke: var(--on-accent);
   stroke-width: 2px;
 }
 
-:root[data-theme="dark"] .diag-line-lemon {
+.diag-line-lemon-casing {
+  stroke: #0c1b48;
+  stroke-width: 5px;
+}
+
+.diag-line-lemon {
   stroke: var(--accent);
+  stroke-width: 3px;
 }
 
 .diag-arrow-ink {
@@ -146,11 +139,9 @@
 }
 
 .diag-arrow-lemon {
-  fill: var(--on-accent);
-}
-
-:root[data-theme="dark"] .diag-arrow-lemon {
   fill: var(--accent);
+  stroke: #0c1b48;
+  stroke-width: 1px;
 }
 
 @media (max-width: 640px) {

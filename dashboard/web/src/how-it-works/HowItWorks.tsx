@@ -252,14 +252,15 @@ function LoopDiagram() {
   return (
     <figure className="hiw-diagram">
       <svg
-        viewBox="0 0 640 310"
+        viewBox="0 0 640 330"
         role="img"
         aria-labelledby="loop-diagram-title loop-diagram-desc"
       >
         <title id="loop-diagram-title">Feedback loop keeping the system stuck</title>
         <desc id="loop-diagram-desc">
-          Agents send requests to the provider rate limit, which returns 429. Retries feed a lemon
-          loop: rejected requests still cost quota, fewer requests succeed, causing more retries.
+          Agents send requests to the provider rate limit, which feeds 429 rejected into a 4-step
+          sustaining loop: 429 rejected, Retries, Rejected requests still cost quota, and Fewer
+          requests succeed.
         </desc>
 
         <defs>
@@ -287,101 +288,84 @@ function LoopDiagram() {
           </marker>
         </defs>
 
-        {/* Top row: Agents -> Provider rate limit -> 429 */}
-        <rect x="12" y="20" width="164" height="52" className="diag-box" />
-        <text x="94" y="51" textAnchor="middle" className="diag-label">
+        {/* Feed-in: Agents send requests -> Provider rate limit -> 429 rejected */}
+        <rect x="16" y="18" width="164" height="48" className="diag-box" />
+        <text x="98" y="47" textAnchor="middle" className="diag-label">
           Agents send requests
         </text>
 
-        <line x1="176" y1="46" x2="228" y2="46" className="diag-line" markerEnd="url(#arrow-ink)" />
+        <line x1="180" y1="42" x2="226" y2="42" className="diag-line" markerEnd="url(#arrow-ink)" />
 
-        <rect x="234" y="20" width="184" height="52" className="diag-box" />
-        <text x="326" y="51" textAnchor="middle" className="diag-label">
+        <rect x="232" y="18" width="168" height="48" className="diag-box" />
+        <text x="316" y="47" textAnchor="middle" className="diag-label">
           Provider rate limit
         </text>
 
-        <line x1="418" y1="46" x2="470" y2="46" className="diag-line" markerEnd="url(#arrow-ink)" />
+        <line x1="400" y1="42" x2="452" y2="42" className="diag-line" markerEnd="url(#arrow-ink)" />
 
-        <rect x="476" y="20" width="152" height="52" className="diag-box diag-lemon" />
-        <text x="552" y="51" textAnchor="middle" className="diag-label diag-label-lemon">
+        {/* 4-step closed circle: Top = 429 rejected, Right = Retries, Bottom = Quota, Left = Fewer succeed */}
+        <rect x="458" y="18" width="152" height="48" className="diag-box" />
+        <text x="534" y="47" textAnchor="middle" className="diag-label">
           429 rejected
         </text>
 
-        {/* Down to Retries */}
-        <line
-          x1="552"
-          y1="72"
-          x2="552"
-          y2="122"
-          className="diag-line-lemon"
-          markerEnd="url(#arrow-lemon)"
-        />
+        {/* 1. 429 rejected -> Retries */}
+        <path d="M 556 66 L 556 138" className="diag-line-lemon-casing" />
+        <path d="M 556 66 L 556 138" className="diag-line-lemon" markerEnd="url(#arrow-lemon)" />
 
-        {/* Lemon feedback loop region */}
-        <rect x="12" y="128" width="616" height="164" className="diag-loop-frame" />
-        <text x="24" y="150" className="diag-tag">
-          Sustaining loop
-        </text>
-
-        {/* Retries -> Rejected requests still cost quota -> Fewer requests succeed -> More retries */}
-        <rect x="476" y="164" width="136" height="52" className="diag-box diag-lemon" />
-        <text x="544" y="195" textAnchor="middle" className="diag-label diag-label-lemon">
+        <rect x="470" y="144" width="140" height="48" className="diag-box" />
+        <text x="540" y="173" textAnchor="middle" className="diag-label">
           Retries
         </text>
 
-        <line
-          x1="476"
-          y1="190"
-          x2="424"
-          y2="190"
+        {/* 2. Retries -> Rejected requests still cost quota */}
+        <path d="M 540 192 L 540 280 L 496 280" fill="none" className="diag-line-lemon-casing" />
+        <path
+          d="M 540 192 L 540 280 L 496 280"
+          fill="none"
           className="diag-line-lemon"
           markerEnd="url(#arrow-lemon)"
         />
 
-        <rect x="216" y="164" width="202" height="52" className="diag-box diag-lemon" />
-        <text x="317" y="186" textAnchor="middle" className="diag-label diag-label-lemon">
+        {/* ONLY this box has lemon fill */}
+        <rect x="292" y="254" width="198" height="52" className="diag-box diag-lemon" />
+        <text x="391" y="276" textAnchor="middle" className="diag-label">
           Rejected requests
         </text>
-        <text x="317" y="204" textAnchor="middle" className="diag-label diag-label-lemon">
+        <text x="391" y="294" textAnchor="middle" className="diag-label">
           still cost quota
         </text>
 
-        <line
-          x1="216"
-          y1="190"
-          x2="164"
-          y2="190"
+        {/* 3. Rejected requests still cost quota -> Fewer requests succeed */}
+        <path d="M 292 280 L 182 280 L 182 198" fill="none" className="diag-line-lemon-casing" />
+        <path
+          d="M 292 280 L 182 280 L 182 198"
+          fill="none"
           className="diag-line-lemon"
           markerEnd="url(#arrow-lemon)"
         />
 
-        <rect x="24" y="164" width="134" height="52" className="diag-box diag-lemon" />
-        <text x="91" y="186" textAnchor="middle" className="diag-label diag-label-lemon">
+        <rect x="106" y="144" width="152" height="48" className="diag-box" />
+        <text x="182" y="165" textAnchor="middle" className="diag-label">
           Fewer requests
         </text>
-        <text x="91" y="204" textAnchor="middle" className="diag-label diag-label-lemon">
+        <text x="182" y="182" textAnchor="middle" className="diag-label">
           succeed
         </text>
 
-        {/* Bottom return path: Fewer requests succeed -> More retries -> back to Provider */}
+        {/* 4. Fewer requests succeed -> back to 429 rejected */}
+        <path d="M 258 156 L 458 66" fill="none" className="diag-line-lemon-casing" />
         <path
-          d="M 91 216 L 91 262 L 544 262 L 544 222"
+          d="M 258 156 L 458 66"
           fill="none"
           className="diag-line-lemon"
           markerEnd="url(#arrow-lemon)"
         />
-        <rect x="252" y="244" width="136" height="32" className="diag-box diag-lemon" />
-        <text x="320" y="265" textAnchor="middle" className="diag-label diag-label-lemon">
-          More retries
-        </text>
 
-        {/* Retries back up to Provider rate limit */}
-        <path
-          d="M 510 164 L 510 104 L 326 104 L 326 78"
-          fill="none"
-          className="diag-line"
-          markerEnd="url(#arrow-ink)"
-        />
+        {/* Small lemon label inside the circle */}
+        <text x="372" y="176" textAnchor="middle" className="diag-tag">
+          Sustaining loop
+        </text>
       </svg>
     </figure>
   );

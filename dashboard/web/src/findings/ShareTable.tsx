@@ -7,10 +7,11 @@ interface Props {
   rows: [string, string][];
   columns: [string, string][];
   cellAt: (row: string, column: string) => Cell | undefined;
+  emptyLabel?: (row: string, column: string) => string;
 }
 
 /** One bar per cell: the share of runs that stayed stuck, over those that recovered. */
-export function ShareTable({ caption, rows, columns, cellAt }: Props) {
+export function ShareTable({ caption, rows, columns, cellAt, emptyLabel }: Props) {
   return (
     <table className="share-table">
       <caption>{caption}</caption>
@@ -43,7 +44,7 @@ export function ShareTable({ caption, rows, columns, cellAt }: Props) {
                       {cell.stuck} of {cell.runs}
                     </Link>
                   ) : (
-                    <span className="not-run">Not run</span>
+                    <span className="not-run">{emptyLabel ? emptyLabel(row, column) : "Not run"}</span>
                   )}
                 </td>
               );

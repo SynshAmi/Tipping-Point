@@ -1,4 +1,5 @@
 policy,fraction_metastable,median_recovery_time_s,median_final_goodput_ratio,median_tasks_shed,normal_load_vs_sdk_pct,normal_load_vs_no_retry_pct,normal_load_shed_pct,normal_load_fail_pct
+no_retry,0.0,14.5,0.9974,0,100.0,100.0,0.0,0.0
 sdk_default,1.0,,0.0579,0,100.0,100.0,0.0,0.0
 backoff_jitter,1.0,,0.0,0,100.0,100.0,0.0,0.0
 retry_budget,0.0,16.0,0.9974,0,100.0,100.0,0.0,0.0

@@ -11,6 +11,7 @@ from tippingpoint.config import Config
 from tippingpoint.engine import run_simulation
 
 POLICIES = [
+    "no_retry",
     "sdk_default",
     "backoff_jitter",
     "retry_budget",

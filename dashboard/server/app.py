@@ -2,12 +2,15 @@
 
 import asyncio
 import json
+import os
+import time
 from dataclasses import replace
 from typing import Annotated, Any, Literal
 
 import anyio
 import numpy as np
 from fastapi import FastAPI, HTTPException, WebSocket, WebSocketDisconnect
+from fastapi.middleware.cors import CORSMiddleware
 from pydantic import (
     AfterValidator,
     BaseModel,
@@ -28,8 +31,31 @@ TICK_S = 1.0
 DEFAULT_SPEED = 5
 # How far pacing may fall behind before it stops trying to catch up.
 MAX_LAG_S = 1.0
+MAX_SESSIONS = int(os.environ.get("MAX_SESSIONS", "5"))
+IDLE_TIMEOUT_S = float(os.environ.get("IDLE_TIMEOUT_S", "600"))
 
 app = FastAPI(title="Tipping Point")
+
+_origins = ["http://localhost:5173", "http://localhost:4173", "http://127.0.0.1:5173", "http://127.0.0.1:4173"]
+for _extra in os.environ.get("ALLOWED_ORIGIN", "").split(","):
+    if _extra.strip():
+        _origins.append(_extra.strip().rstrip("/"))
+
+app.add_middleware(
+    CORSMiddleware,
+    allow_origins=_origins,
+    allow_credentials=True,
+    allow_methods=["GET", "POST", "OPTIONS"],
+    allow_headers=["*"],
+)
+
+_active_sessions: set[int] = set()
+
+
+@app.get("/health")
+def health() -> dict[str, str]:
+    """Instant health check for Render / UptimeRobot (no simulation or session)."""
+    return {"status": "ok"}
 
 
 class _Request(BaseModel):
@@ -136,6 +162,20 @@ async def live(ws: WebSocket) -> None:
     `?replay=<ReplayRequest as JSON>` loads that run instead of the default one.
     """
     await ws.accept()
+    if len(_active_sessions) >= MAX_SESSIONS:
+        await ws.send_json(
+            {
+                "type": "error",
+                "mode": "ready",
+                "t": 0,
+                "message": "The lab is busy, try again in a minute",
+            }
+        )
+        await ws.close(code=1013)
+        return
+
+    sid = id(ws)
+    _active_sessions.add(sid)
     inbox: asyncio.Queue[str] = asyncio.Queue()
     try:
         async with anyio.create_task_group() as tasks:
@@ -143,6 +183,8 @@ async def live(ws: WebSocket) -> None:
             tasks.start_soon(_simulate, ws, inbox)
     except* WebSocketDisconnect:
         pass
+    finally:
+        _active_sessions.discard(sid)
 
 
 async def _receive(ws: WebSocket, inbox: asyncio.Queue[str]) -> None:
@@ -158,11 +200,16 @@ async def _simulate(ws: WebSocket, inbox: asyncio.Queue[str]) -> None:
     except ValueError as err:
         await session.load(None)
         await session.send("error", message=f"Replay not loaded. {_explain(err)}")
+    last_activity = time.monotonic()
     while True:
         raw = await _next_message(inbox, session.wait_s())
         if raw is None:
+            if time.monotonic() - last_activity >= IDLE_TIMEOUT_S:
+                await ws.close(code=1000)
+                return
             await session.tick()
             continue
+        last_activity = time.monotonic()
         try:
             await session.apply(_commands.validate_json(raw))
         except ValueError as err:

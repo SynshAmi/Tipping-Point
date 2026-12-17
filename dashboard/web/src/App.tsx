@@ -26,6 +26,9 @@ export function App() {
             <li>
               <NavLink to="/how-it-works">How it works</NavLink>
             </li>
+            <li>
+              <NavLink to="/cli">CLI</NavLink>
+            </li>
           </ul>
           <ThemeToggle />
         </nav>

@@ -251,3 +251,13 @@ Format: decision · why · rejected alternatives.
 ### D45 — Gateway uses `httpx2==2.18.1`
 - **Decision:** `gateway` uses `httpx2.AsyncClient` (`httpx2==2.18.1` pinned in `pyproject.toml`) instead of `httpx.AsyncClient`.
 - **Why:** In our 50 s reproducer (`sdk_default`, `failed_costs_quota=True`, `0.2 × 10 s` burst), `gateway` with `httpx` stalled upstream connections during the post-burst retry wave (`299` completed, `2` failed, `req_in_flight=502`), whereas direct `realhttp -> mock` (`283` completed, `191` failed, `req_in_flight=2`) and `gateway` with `httpx2` (`283` completed, `190` failed, `req_in_flight=2`) did not stall. This is an observation of our setup, not a general claim about `httpx`.
+
+### D46 — Split deployment: Cloudflare Pages + Render free tier
+- **Frontend (Cloudflare Pages):** `dashboard/web` built with `npm run build` (`dist` output), `VITE_API_URL` for backend HTTP/WS URLs, `public/_redirects` (`/* /index.html 200`) for SPA routing, and build-time static JSON (`public/static/findings.json`, `cli-example.json`) so Findings and CLI load even when the backend sleeps.
+- **Backend (Render free tier):** `render.yaml` (`plan: free`, `runtime: python`, `healthCheckPath: /health`). Render free web services support WebSockets (`wss://`), spin down after `15` minutes of inactivity (`~1` min cold start), and share `750` free instance hours/month per workspace. Per-visitor `/ws/live` sessions are isolated, capped at `MAX_SESSIONS` (default `5`), and closed after `10` min idle (`IDLE_TIMEOUT_S=600`).
+
+### D47 — Featured Findings replay cases
+- **01 (Isolation):** `policy="sdk_default"`, `failed_costs_quota=True`, `seed=1` ("Replay: SDK default with failed requests costing quota").
+- **02 (Tipping):** `policy="sdk_default"`, `failed_costs_quota=True`, `burst_capacity_fraction=0.1`, `burst_duration_s=2.0`, `seed=1` ("Replay: 2 s burst at 10% capacity").
+- **03 (Prediction):** `policy="sdk_default"`, `failed_costs_quota=True`, `baseline_utilization=0.7`, `max_retries=2`, `seed=1` ("Replay: 70% load, max retries 2").
+- **04 (Policies):** `policy="sdk_default"`, `failed_costs_quota=True`, `policy_switch_at=[90, "retry_budget"]`, `seed=1` ("Replay: stuck on SDK default → switch to retry budget").

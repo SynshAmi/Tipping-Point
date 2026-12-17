@@ -1,9 +1,13 @@
+import { apiUrl } from "../api";
+
 /** What /api/findings returns; every number on the page comes from here. */
 
 /** Config fields of one saved run, as the server accepts them. */
 export interface Replay {
   seed: number;
   policy: string;
+  baseline_utilization?: number;
+  max_retries?: number;
 }
 
 /** How many of the runs with one setup stayed stuck, and one of them to replay. */
@@ -52,7 +56,9 @@ export interface FindingsData {
 }
 
 export async function loadFindings(): Promise<FindingsData> {
-  const response = await fetch("/api/findings");
+  const staticRes = await fetch("/static/findings.json");
+  if (staticRes.ok) return staticRes.json();
+  const response = await fetch(apiUrl("/api/findings"));
   if (!response.ok) throw new Error(`/api/findings: ${response.status}`);
   return response.json();
 }

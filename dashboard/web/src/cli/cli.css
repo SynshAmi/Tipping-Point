@@ -1,0 +1,51 @@
+.cli-cmd + .cli-cmd {
+  margin-top: calc(var(--space) * 2.5);
+}
+
+.cli-cmd-head {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  margin-bottom: var(--space);
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+  font-weight: 600;
+}
+
+.cli-copy {
+  min-height: 32px;
+  padding: 0 calc(var(--space) * 1.5);
+  border: 1px solid var(--ink);
+  background: var(--panel);
+  color: var(--ink);
+  font-size: var(--text-small);
+  font-weight: 600;
+  cursor: pointer;
+}
+
+.cli-copy:hover {
+  background: var(--strong);
+  color: var(--on-strong);
+}
+
+.cli-code,
+.cli-report {
+  margin: 0;
+  padding: calc(var(--space) * 2);
+  border: 1px solid var(--rule);
+  background: var(--panel);
+  overflow-x: auto;
+  font-size: 13px;
+  line-height: 1.5;
+  white-space: pre-wrap;
+  overflow-wrap: anywhere;
+}
+
+.cli-fields,
+.cli-guide {
+  margin-top: calc(var(--space) * 3);
+}
+
+.cli-report {
+  margin-top: calc(var(--space) * 3);
+}
