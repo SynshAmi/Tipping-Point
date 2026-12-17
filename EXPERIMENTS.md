@@ -276,7 +276,7 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | Case | Seeds | Outcome | Per-seed values | Median |
 |---|---|---|---|---|
 | `(a)` `passthrough` + burst (detection) | 1..3 | `3/3` detected | `28.31 s`, `28.06 s`, `27.01 s` after burst end | `28.06 s` |
-| `(b)` `passthrough` + no burst (false alarms) | 1..3 | `0/3` false alarms | `healthy` (`[]` changes) on all 3 seeds | `0` |
+| `(b)` `passthrough` + no burst (false alarms) | 1..3 | `0/3` false alarms (3 runs, ~21 min of normal traffic) | `healthy` (`[]` changes) on all 3 seeds | `0` |
 | `(c)` `passthrough` + `auto_protect` + burst | 1..3 | `0/3` stuck (`3/3` rescued) | rec `42.0 s`, `42.0 s`, `40.0 s` (`final` `0.9842`, `0.9944`, `1.0227`) | `42.0 s` |
 
 - Conclusion: **PASS** — the detector catches collapse `~28 s` after burst end with `0/3` false alarms, and `auto_protect` rescues `3/3` runs (median recovery `42.0 s` from burst end, `~13–14 s` after switching).

@@ -123,8 +123,8 @@ def analyze_setup(
             **budget_summary,
         },
         "validation": {
-            "e5": "Matched real HTTP + official OpenAI SDK on 4/4 configs (0.0% median recovery difference).",
-            "e7b_e7c": "Gateway retry_budget prevented 3/3 collapses and rescued 3/3 runs with 0.0% normal-load overhead.",
+            "e5": "Same verdict as the simulation in all 12 real-HTTP runs with the official OpenAI SDK; median recovery identical at 1 s resolution.",
+            "e7b_e7c": "The gateway prevented 3/3 and rescued 3/3 collapses; normal-load throughput 100% of direct, +0.03 s p95.",
             "failed_costs_quota_source": OPENAI_RATE_LIMITS_URL,
             "limitations": LIMITATIONS,
         },
@@ -149,6 +149,10 @@ def render_markdown(report: dict[str, Any]) -> str:
         f"- `failed_costs_quota`: `{s['failed_costs_quota']}` ([OpenAI rate-limit guide]({val['failed_costs_quota_source']}))",
         "",
         "## 1. Tipping point",
+        (
+            f"Grid: capacity fractions {', '.join(str(int(round(f * 100))) + '%' for f in BURST_FRACTIONS)}; "
+            f"durations {', '.join(f'{d:g}' for d in BURST_DURATIONS)} s; {len(SEEDS)} seeds per cell."
+        ),
         f"`{s['policy']}` stayed stuck (>= 2/3 seeds) in **{tp['stuck_cells']}/{tp['total_cells']}** grid cells ({tp['stuck_runs']}/{tp['total_runs']} runs).",
         "",
         "| Capacity left during burst | Shortest burst that got stuck (>= 2/3 seeds) |",
@@ -159,23 +163,29 @@ def render_markdown(report: dict[str, Any]) -> str:
         dur_text = f"{dur:g} s" if dur is not None else "Recovered (all tested)"
         lines.append(f"| {pct}% | {dur_text} |")
 
+    bracket_interp = (
+        "Both models agree the setup will get stuck."
+        if mb["simple_formula_stuck"] and mb["fluid_model_stuck"]
+        else "Both models agree the setup will recover."
+        if not mb["simple_formula_stuck"] and not mb["fluid_model_stuck"]
+        else "The two models disagree, so this setup sits near the tipping boundary."
+    )
+    rec_text = (
+        f"`retry_budget` recovered in all {rec['total_cells']} cells (0/{rec['total_runs']} runs stuck)."
+        if rec["stuck_cells"] == 0
+        else f"`retry_budget` stayed stuck in {rec['stuck_cells']}/{rec['total_cells']} cells ({rec['stuck_runs']}/{rec['total_runs']} runs stuck)."
+    )
+
     lines.extend(
         [
             "",
             "## 2. Model bracket",
             f"- Simple formula (`u * (1 + r) = {mb['simple_formula_value']}`): **{'STUCK' if mb['simple_formula_stuck'] else 'RECOVER'}**",
             f"- Fluid model (`max A(p) >= C`): **{'STUCK' if mb['fluid_model_stuck'] else 'RECOVER'}**",
+            bracket_interp,
             "",
             "## 3. Recommendation",
-            (
-                f"On the same {rec['total_cells']}-cell grid, `retry_budget` stayed stuck in "
-                f"**{rec['stuck_cells']}/{rec['total_cells']}** cells ({rec['stuck_runs']}/{rec['total_runs']} runs). "
-                + (
-                    "Switch to `retry_budget` to eliminate or reduce metastable collapse."
-                    if rec["stuck_cells"] < tp["stuck_cells"]
-                    else "Your current policy already matches `retry_budget` on this grid."
-                )
-            ),
+            rec_text,
             "",
             "## 4. Validation note & limitations",
             f"- **E5:** {val['e5']}",
