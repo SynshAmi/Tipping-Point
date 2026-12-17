@@ -17,7 +17,3 @@ The site is **100% static** — the Lab runs the Python SimPy simulation directl
 1. Open your Pages URL (`https://<project>.pages.dev`).
 2. Visit `/findings`, `/how-it-works`, and `/cli` (load instantly from static assets).
 3. On `/` (Lab), wait for the one-time Pyodide engine download (~10 MB, cached by the browser), then run `Start` → `Inject burst` → `STUCK.` → switch to `Retry budget` → `HEALTHY.`.
-
-## 3. Retire Render & UptimeRobot (if previously set up)
-- **Render:** Open your Render dashboard → select `tipping-point-api` → **Settings → Delete Web Service** (no backend is needed anymore).
-- **UptimeRobot:** Open your UptimeRobot dashboard → delete the `/health` monitor.

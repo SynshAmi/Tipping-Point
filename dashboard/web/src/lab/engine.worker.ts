@@ -31,22 +31,44 @@ let nextTickAt = 0;
 let slowStreak = 0;
 let isBehind = false;
 
-function progress(pct: number, label: string) {
-  self.postMessage({ type: "loading", progress: pct, label });
+function progress(pct: number, label: string, downloading: boolean) {
+  self.postMessage({ type: "loading", progress: pct, label, downloading });
+}
+
+async function isPyodideCached(): Promise<boolean> {
+  try {
+    return Boolean(await caches.match(`${PYODIDE_INDEX}pyodide.mjs`));
+  } catch {
+    return false;
+  }
 }
 
 async function boot(search: string) {
   try {
-    progress(10, "Loading Python runtime");
+    if (initFn) {
+      if (timer) {
+        clearTimeout(timer);
+        timer = 0;
+      }
+      slowStreak = 0;
+      setBehind(false, 5);
+      const replay = new URLSearchParams(search).get("replay");
+      const messages = JSON.parse(initFn(replay ?? ""));
+      self.postMessage({ type: "batch", messages });
+      return;
+    }
+
+    const downloading = !(await isPyodideCached());
+    progress(10, "Loading Python runtime", downloading);
     const mod = (await import(/* @vite-ignore */ `${PYODIDE_INDEX}pyodide.mjs`)) as {
       loadPyodide: (opts: { indexURL: string }) => Promise<PyodideRuntime>;
     };
     pyodide = await mod.loadPyodide({ indexURL: PYODIDE_INDEX });
 
-    progress(45, "Loading NumPy");
+    progress(45, "Loading NumPy", downloading);
     await pyodide.loadPackage("numpy");
 
-    progress(70, "Loading simulation engine");
+    progress(70, "Loading simulation engine", downloading);
     const origin = self.location.origin;
     const manifest: Manifest = await fetch(`${origin}/py/manifest.json`).then((r) => {
       if (!r.ok) throw new Error(`manifest.json: ${r.status}`);
@@ -65,7 +87,7 @@ async function boot(search: string) {
       }),
     );
 
-    progress(90, "Warming up simulation");
+    progress(90, "Warming up simulation", downloading);
     pyodide.runPython(`
 import sys
 if "/sim" not in sys.path:

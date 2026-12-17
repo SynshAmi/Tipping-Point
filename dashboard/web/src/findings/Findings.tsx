@@ -232,7 +232,12 @@ function Policies({ config, policies }: FindingsData) {
         ]}
         cellAt={(policy, test) => cells.find((c) => c.policy === policy && c.test === test)}
         emptyLabel={(policy, test) =>
-          policy === "sdk_default" && test === "rescue" ? "Starting policy" : "Not run"
+          policy === "sdk_default" && test === "rescue" ? "Starts here" : "Not run"
+        }
+        emptyTitle={(policy, test) =>
+          policy === "sdk_default" && test === "rescue"
+            ? "Every run starts stuck on this policy."
+            : undefined
         }
       />
     </Finding>

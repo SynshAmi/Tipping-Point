@@ -52,7 +52,7 @@ function LabRun({ search }: { search: string }) {
           <p role={state.connection === "lost" ? "alert" : undefined}>
             {state.connection === "lost"
               ? state.error ?? "No connection to the simulation. Reload the page to try again."
-              : `Loading the lab engine (one-time download, ~10 MB) · ${state.loading.progress}% (${state.loading.label})`}
+              : `${state.loading.downloading ? "Downloading" : "Starting"} the lab engine${state.loading.downloading ? " (~10 MB)" : ""} · ${state.loading.progress}% (${state.loading.label})`}
           </p>
         </div>
       )}

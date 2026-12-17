@@ -78,10 +78,46 @@ type Command =
 const ACK_MS = 1000;
 /** And without an answer to that, the connection counts as lost. */
 const LOST_MS = 5000;
+/** Terminate the shared worker after 5 minutes away from the Lab. */
+const IDLE_TERMINATE_MS = 5 * 60 * 1000;
+
+let sharedWorker: Worker | null = null;
+let idleTerminateTimer = 0;
+
+function acquireWorker(): Worker {
+  if (idleTerminateTimer) {
+    window.clearTimeout(idleTerminateTimer);
+    idleTerminateTimer = 0;
+  }
+  if (!sharedWorker) {
+    sharedWorker = new Worker(new URL("./engine.worker.ts", import.meta.url), {
+      type: "module",
+    });
+  }
+  return sharedWorker;
+}
+
+function releaseWorker(): void {
+  if (idleTerminateTimer) window.clearTimeout(idleTerminateTimer);
+  idleTerminateTimer = window.setTimeout(() => {
+    idleTerminateTimer = 0;
+    sharedWorker?.terminate();
+    sharedWorker = null;
+  }, IDLE_TERMINATE_MS);
+}
+
+function discardWorker(): void {
+  if (idleTerminateTimer) {
+    window.clearTimeout(idleTerminateTimer);
+    idleTerminateTimer = 0;
+  }
+  sharedWorker?.terminate();
+  sharedWorker = null;
+}
 
 export interface LiveState {
   connection: "connecting" | "open" | "lost";
-  loading: { progress: number; label: string };
+  loading: { progress: number; label: string; downloading: boolean };
   behind: number | null;
   settings: Settings | null;
   mode: Mode;
@@ -96,7 +132,7 @@ export interface LiveState {
 
 type Action =
   | { type: "received"; messages: ServerMessage[] }
-  | { type: "loading"; progress: number; label: string }
+  | { type: "loading"; progress: number; label: string; downloading: boolean }
   | { type: "behind"; speed: number | null }
   | { type: "sent"; command: Command }
   | { type: "viewed"; index: number | null }
@@ -104,7 +140,7 @@ type Action =
 
 const INITIAL: LiveState = {
   connection: "connecting",
-  loading: { progress: 0, label: "Loading Python runtime" },
+  loading: { progress: 0, label: "Loading Python runtime", downloading: false },
   behind: null,
   settings: null,
   mode: "ready",
@@ -119,7 +155,14 @@ function reduce(state: LiveState, action: Action): LiveState {
     case "received":
       return receive(state, action.messages);
     case "loading":
-      return { ...state, loading: { progress: action.progress, label: action.label } };
+      return {
+        ...state,
+        loading: {
+          progress: action.progress,
+          label: action.label,
+          downloading: action.downloading,
+        },
+      };
     case "behind":
       return { ...state, behind: action.speed };
     case "sent":
@@ -193,9 +236,7 @@ export function useLiveRun(search: string) {
   const ackTimer = useRef(0);
 
   useEffect(() => {
-    const worker = new Worker(new URL("./engine.worker.ts", import.meta.url), {
-      type: "module",
-    });
+    const worker = acquireWorker();
     workerRef.current = worker;
 
     let waiting: ServerMessage[] = [];
@@ -204,7 +245,12 @@ export function useLiveRun(search: string) {
     worker.onmessage = (event: MessageEvent) => {
       const data = event.data;
       if (data?.type === "loading") {
-        dispatch({ type: "loading", progress: data.progress, label: data.label });
+        dispatch({
+          type: "loading",
+          progress: data.progress,
+          label: data.label,
+          downloading: Boolean(data.downloading),
+        });
         return;
       }
       if (data?.type === "behind") {
@@ -241,7 +287,7 @@ export function useLiveRun(search: string) {
       worker.onerror = null;
       cancelAnimationFrame(frame);
       clearTimeout(ackTimer.current);
-      worker.terminate();
+      releaseWorker();
     };
   }, [search]);
 
@@ -255,7 +301,7 @@ export function useLiveRun(search: string) {
       worker.postMessage({ type: "command", raw: JSON.stringify({ type: "sync" } satisfies Command) });
       ackTimer.current = window.setTimeout(() => {
         worker.onmessage = null;
-        worker.terminate();
+        discardWorker();
         dispatch({ type: "lost" });
       }, LOST_MS);
     }, ACK_MS);
