@@ -2,20 +2,25 @@ import { useState } from "react";
 import "../how-it-works/how-it-works.css";
 import "./cli.css";
 
-const PROBE_LINES = [
-  "pip install -e .",
-  "tippingpoint probe \\\n  --base-url https://api.groq.com/openai/v1 \\\n  --model qwen/qwen3.8-27b \\\n  --key-env GROQ_API_KEY \\\n  --out results/probe.csv",
+const INSTALL_CMD =
+  "git clone https://github.com/SynshAmi/Tipping-Point && cd Tipping-Point && pip install -e .";
+
+const ENV_CMDS = [
+  "export GROQ_API_KEY=your-key   # macOS / Linux",
+  "set GROQ_API_KEY=your-key      # Windows",
 ];
 
-const CHAOS_LINES = [
-  "pip install -e .",
-  "tippingpoint chaos \\\n  --mode openai-documented \\\n  --rpm 600 --port 8080 \\\n  --fault burst --at 60 --duration 10 --depth 0.1",
-];
+const PROBE_CMD =
+  "tippingpoint probe \\\n  --base-url https://api.groq.com/openai/v1 \\\n  --model qwen/qwen3.8-27b \\\n  --key-env GROQ_API_KEY \\\n  --out results/probe.csv";
 
-const GATEWAY_LINES = [
-  "set GATEWAY_UPSTREAM_URL=http://127.0.0.1:8080",
-  "python -m uvicorn gateway.app:app --port 8002 --workers 1",
-];
+const PROBE_OUTPUT = `P1: {'n_sent': 6, 'reqs_before_429': 1, 'first_429_at_s': 0.84, 'n_429': 3}
+P2: {'idle_times_s': [1.03], 'hammer_times_s': [1.02], 'hammer_200s': [2]} total_reqs: 16
+Inferred closest E9 mode: bucket_free`;
+
+const CHAOS_CMD =
+  "tippingpoint chaos \\\n  --mode openai-documented \\\n  --rpm 600 --port 8080 \\\n  --fault burst --at 60 --duration 10 --depth 0.1";
+
+const CHAOS_CLIENT = 'OpenAI(base_url="http://localhost:8080/v1", api_key="test")';
 
 const REPORT_CMD = "curl localhost:8080/report";
 const EXAMPLE_REPORT = `{
@@ -30,6 +35,14 @@ const EXAMPLE_REPORT = `{
   "time_to_recover_s": 12.0,
   "verdict": "HEALTHY"
 }`;
+
+const GATEWAY_CMDS = [
+  "set GATEWAY_UPSTREAM_URL=http://127.0.0.1:8080",
+  "python -m uvicorn gateway.app:app --port 8002 --workers 1",
+];
+
+const GATEWAY_CLIENT = 'OpenAI(base_url="http://127.0.0.1:8002/v1", api_key="your-key")';
+const GATEWAY_CHECK = "curl localhost:8002/admin/stats";
 
 function TerminalBlock({
   commands,
@@ -88,46 +101,101 @@ export function Cli() {
         <section aria-labelledby="sec-probe">
           <h2 id="sec-probe">tippingpoint probe</h2>
           <p>
-            Measure your real provider’s rate-limit window, whether <code>429</code> rejections
-            count against your rate limit, and its <code>Retry-After</code> and{" "}
-            <code>x-ratelimit-*</code> headers.
+            Find out how your provider&apos;s rate limit really works: how long its window is,
+            whether rejected requests count against your limit, and what retry headers it sends.
           </p>
-          <TerminalBlock commands={PROBE_LINES} />
+          <ol className="cli-steps">
+            <li>
+              <strong>Install.</strong> Clone the repository and install the package locally.
+              <TerminalBlock commands={[INSTALL_CMD]} />
+            </li>
+            <li>
+              <strong>Set your API key.</strong> Export it as an environment variable before running
+              the probe.
+              <TerminalBlock commands={ENV_CMDS} />
+            </li>
+            <li>
+              <strong>Run the probe.</strong> Point it at your provider&apos;s base URL and model.
+              <TerminalBlock commands={[PROBE_CMD]} />
+            </li>
+            <li>
+              <strong>Read the result.</strong> The summary shows how many requests succeeded before
+              throttling, whether hammering delayed recovery, and the closest limiter mode.
+              <TerminalBlock commands={[]} output={PROBE_OUTPUT} label="Example probe output" />
+            </li>
+          </ol>
         </section>
 
         <section aria-labelledby="sec-chaos">
           <h2 id="sec-chaos">tippingpoint chaos</h2>
           <p>
-            Test your real app against a local OpenAI-compatible provider with presets (
-            <code>openai-documented</code>, <code>groq-measured</code>, <code>gemini-measured</code>)
-            and fault injection (<code>burst</code>, <code>spend-cap</code>,{" "}
-            <code>missing-retry-after</code>). Prints a verdict on <code>Ctrl+C</code> or{" "}
-            <code>GET /report</code>.
+            Run a fake LLM provider on your machine, point your real app at it, and hit it with a
+            rate-limit burst. You get a verdict: did your app recover, how many retries it wasted,
+            and how long it took.
           </p>
-          <TerminalBlock commands={CHAOS_LINES} />
+          <ol className="cli-steps">
+            <li>
+              <strong>Install.</strong> Clone and install if you haven&apos;t already.
+              <TerminalBlock commands={[INSTALL_CMD]} />
+            </li>
+            <li>
+              <strong>Start the fake provider.</strong> Pick a provider preset and a fault schedule.
+              Other presets: groq-measured, gemini-measured. Other faults: spend-cap,
+              missing-retry-after.
+              <TerminalBlock commands={[CHAOS_CMD]} />
+            </li>
+            <li>
+              <strong>Point your app at it.</strong> Change your OpenAI client base URL to the local
+              proxy.
+              <TerminalBlock commands={[CHAOS_CLIENT]} />
+            </li>
+            <li>
+              <strong>Run your app as usual.</strong> The burst hits 60 s in.
+            </li>
+            <li>
+              <strong>Get the verdict.</strong> Fetch the report endpoint (or stop the process) to
+              see attempts, wasted retries, recovery time, and status.
+              <TerminalBlock
+                commands={[REPORT_CMD]}
+                output={EXAMPLE_REPORT}
+                label="Example chaos report"
+              />
+            </li>
+          </ol>
         </section>
 
         <section aria-labelledby="sec-gateway">
           <h2 id="sec-gateway">Gateway</h2>
           <p>
-            Run the OpenAI-compatible proxy in front of your provider to cap retries at 10% and stop
-            wasted retries on non-retryable <code>429</code>s. Point your OpenAI SDK{" "}
-            <code>base_url</code> at <code>http://127.0.0.1:8002/v1</code>.
+            A small proxy between your app and your provider. It keeps retries to a fixed share of
+            traffic and stops retrying errors that can never succeed, like an empty account. Your app
+            only changes its base URL.
           </p>
-          <TerminalBlock commands={GATEWAY_LINES} />
+          <ol className="cli-steps">
+            <li>
+              <strong>Start the gateway.</strong> Set your upstream URL and launch the proxy.
+              <TerminalBlock commands={GATEWAY_CMDS} />
+            </li>
+            <li>
+              <strong>Point your app at http://127.0.0.1:8002/v1.</strong> No other code changes are
+              needed.
+              <TerminalBlock commands={[GATEWAY_CLIENT]} />
+            </li>
+            <li>
+              <strong>Check it&apos;s working.</strong> Query the stats endpoint for forwarded
+              requests, shed retries, and upstream rejections.
+              <TerminalBlock commands={[GATEWAY_CHECK]} />
+            </li>
+          </ol>
         </section>
 
-        <section aria-labelledby="sec-report">
-          <h2 id="sec-report">Example /report output</h2>
-          <TerminalBlock
-            commands={[REPORT_CMD]}
-            output={EXAMPLE_REPORT}
-            label="Example chaos report"
-          />
-          <p className="cli-legacy">
-            Simulation sweep CLI (legacy):{" "}
-            <code>python -m tippingpoint.analyze examples/default_setup.yaml --out report.md</code>
+        <section className="cli-legacy" aria-labelledby="sec-legacy">
+          <p id="sec-legacy" className="cli-legacy-label">
+            Simulation sweep CLI (legacy):
           </p>
+          <pre className="cli-legacy-code">
+            <code>python -m tippingpoint.analyze examples/default_setup.yaml --out report.md</code>
+          </pre>
         </section>
       </article>
     </>

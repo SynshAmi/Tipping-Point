@@ -4,16 +4,16 @@ test.beforeEach(async ({ page }) => {
   await page.goto("/use-it");
 });
 
-test("page loads with all four sections and example report", async ({ page }) => {
+test("page loads with all three tool guides and example report", async ({ page }) => {
   await expect(page).toHaveTitle("Use it · Tipping point");
   await expect(page.getByRole("heading", { level: 1 })).toHaveText("Use it");
   await expect(page.getByRole("heading", { level: 2 })).toHaveText([
     "tippingpoint probe",
     "tippingpoint chaos",
     "Gateway",
-    "Example /report output",
   ]);
   await expect(page.locator("main")).toContainText("tippingpoint.analyze");
+  await expect(page.getByLabel("Example probe output")).toContainText("bucket_free");
   await expect(page.getByLabel("Example chaos report")).toContainText('"verdict": "HEALTHY"');
 });
 

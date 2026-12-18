@@ -75,7 +75,12 @@ export function TimeChart(props: Props) {
 
   const endTime = Math.max(1, Math.ceil(last.time / SPAN_S)) * SPAN_S;
   const top = Math.max(HEADROOM * normal, ...points.map((point) => point.value));
-  const reference = { stroke: "var(--chart-reference)", strokeDasharray: "4 4", strokeWidth: 1.5 };
+  const reference = {
+    stroke: "var(--chart-reference)",
+    strokeDasharray: "4 4",
+    strokeWidth: 1.5,
+    strokeOpacity: props.shadeAbove ? 1 : 0.45,
+  };
   // Crisp, so that the covered lemon leaves no hairline at the edges.
   const fill = { stroke: "none", fillOpacity: 1, shapeRendering: "crispEdges" };
   // Recharts would draw a single point as a dot, and a ready chart is empty.

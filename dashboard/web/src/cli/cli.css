@@ -1,6 +1,30 @@
+.hiw-body {
+  box-sizing: border-box;
+  width: 100%;
+}
+
 .hiw-body > section {
   min-width: 0;
   max-width: 100%;
+  overflow-x: hidden;
+}
+
+.cli-steps {
+  min-width: 0;
+  max-width: 100%;
+  margin: calc(var(--space) * 2) 0 0;
+  padding-left: calc(var(--space) * 2.5);
+  display: grid;
+  gap: calc(var(--space) * 2);
+}
+
+.cli-steps > li {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cli-steps > li > .cli-term {
+  margin-top: var(--space);
 }
 
 .cli-term {
@@ -60,8 +84,27 @@
 }
 
 .cli-legacy {
-  margin-top: calc(var(--space) * 5);
+  min-width: 0;
+  max-width: 100%;
+  margin-top: calc(var(--space) * 6);
   color: var(--ink-muted);
   font-size: var(--text-small);
-  overflow-wrap: anywhere;
+}
+
+.cli-legacy-label {
+  margin: 0 0 var(--space);
+}
+
+.cli-legacy-code {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: calc(var(--space) * 1.25) calc(var(--space) * 1.5);
+  border: 1px solid var(--rule);
+  background: var(--panel);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  white-space: pre;
+  overflow-x: auto;
+  max-width: 100%;
 }
