@@ -27,7 +27,7 @@ class Config:
     latency_base_s: float = 0.5
     latency_per_token_s: float = 0.0005
     reject_latency_s: float = 0.05
-    retry_after_s: float = 5.0
+    retry_after_s: float | None = 5.0
     retry_after_jitter_s: float = 0.0
 
     # Burst parameters

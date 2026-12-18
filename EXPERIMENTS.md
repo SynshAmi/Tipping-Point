@@ -32,6 +32,8 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | E9 | How sensitive is the tipping-point and rescue result to rate-limiter accounting assumptions? | A | logged |
 | E10 | How does a real free-tier provider's rate limiter behave (window, 429 cost, headers)? | B | logged |
 | E11 | How do 5 real client setups compare on the `tippingpoint chaos` proxy? | D/E | logged |
+| E12 | What is the detector's false-alarm rate over >= 6 h of normal and spiky traffic? | E | logged |
+| E13 | Does Retry-After (fixed 5 s, random 1–10 s, or missing) change whether E2 tips? | E | logged |
 
 ## Log
 
@@ -85,6 +87,24 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
   - `1.00` metastable for `(0.5, 3..4)`, `(0.6, 2..4)`, `(0.7, 2..4)`, `(0.8, 1..4)`, `(0.9, 1..4)`.
   - Prediction match: `30/38` non-boundary cells (`u*(1+r) != 1`) match (`u*(1+r) > 1` -> `>= 0.5` metastable); both `u*(1+r) == 1` boundary cells (`(0.2, 4)` and `(0.5, 1)`) had `0.00` metastable (`32/40` if `<= 1` predicts recover).
 - Plot: `results/E2b.png`
+- Miss table (all `13/40` cells where either model misses; `u*(1+r)-1` = distance from simple boundary):
+
+| Cell (`u`, `r`) | Actual stuck | Simple (`u*(1+r)>1`) | `u*(1+r)-1` | Fluid | Miss side |
+|---|---|---|---|---|---|
+| `(0.3, 3)` | `0/5` | True | `+0.20` | False | Simple: predicted stuck, recovered |
+| `(0.3, 4)` | `0/5` | True | `+0.50` | False | Simple: predicted stuck, recovered |
+| `(0.4, 2)` | `0/5` | True | `+0.20` | False | Simple: predicted stuck, recovered |
+| `(0.4, 3)` | `0/5` | True | `+0.60` | False | Simple: predicted stuck, recovered |
+| `(0.4, 4)` | `0/5` | True | `+1.00` | False | Simple: predicted stuck, recovered |
+| `(0.5, 2)` | `0/5` | True | `+0.50` | False | Simple: predicted stuck, recovered |
+| `(0.6, 1)` | `0/5` | True | `+0.20` | False | Simple: predicted stuck, recovered |
+| `(0.7, 1)` | `1/5` | True | `+0.40` | False | Simple: predicted stuck, recovered |
+| `(0.5, 3)` | `5/5` | True | `+1.00` | False | Fluid: predicted safe, tipped |
+| `(0.6, 2)` | `5/5` | True | `+0.80` | False | Fluid: predicted safe, tipped |
+| `(0.7, 2)` | `5/5` | True | `+1.10` | False | Fluid: predicted safe, tipped |
+| `(0.8, 1)` | `5/5` | True | `+0.60` | False | Fluid: predicted safe, tipped |
+| `(0.9, 1)` | `5/5` | True | `+0.80` | False | Fluid: predicted safe, tipped |
+
 - Conclusion: The tipping boundary is bracketed: u*(1+r)>1 is conservative (0 false negatives), the fluid model is optimistic (0 false positives); the true boundary lies between.
 
 ### E2c — Fluid model prediction vs `E2b`
@@ -103,6 +123,24 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
   - Simple formula (`u*(1+r) > 1`): `32/40` matches (`FP=8` predicted stuck but recovered, `FN=0`).
   - Fluid model (`max_p A(p) >= C`): `35/40` matches (`FP=0`, `FN=5` predicted recover at `(0.5,3)`, `(0.6,2)`, `(0.7,2)`, `(0.8,1)`, `(0.9,1)` but stuck in sim).
 - Plot: `results/E2b.png`
+- Miss table (all `13/40` cells where either model misses; `u*(1+r)-1` = distance from simple boundary):
+
+| Cell (`u`, `r`) | Actual stuck | Simple (`u*(1+r)>1`) | `u*(1+r)-1` | Fluid | Miss side |
+|---|---|---|---|---|---|
+| `(0.3, 3)` | `0/5` | True | `+0.20` | False | Simple: predicted stuck, recovered |
+| `(0.3, 4)` | `0/5` | True | `+0.50` | False | Simple: predicted stuck, recovered |
+| `(0.4, 2)` | `0/5` | True | `+0.20` | False | Simple: predicted stuck, recovered |
+| `(0.4, 3)` | `0/5` | True | `+0.60` | False | Simple: predicted stuck, recovered |
+| `(0.4, 4)` | `0/5` | True | `+1.00` | False | Simple: predicted stuck, recovered |
+| `(0.5, 2)` | `0/5` | True | `+0.50` | False | Simple: predicted stuck, recovered |
+| `(0.6, 1)` | `0/5` | True | `+0.20` | False | Simple: predicted stuck, recovered |
+| `(0.7, 1)` | `1/5` | True | `+0.40` | False | Simple: predicted stuck, recovered |
+| `(0.5, 3)` | `5/5` | True | `+1.00` | False | Fluid: predicted safe, tipped |
+| `(0.6, 2)` | `5/5` | True | `+0.80` | False | Fluid: predicted safe, tipped |
+| `(0.7, 2)` | `5/5` | True | `+1.10` | False | Fluid: predicted safe, tipped |
+| `(0.8, 1)` | `5/5` | True | `+0.60` | False | Fluid: predicted safe, tipped |
+| `(0.9, 1)` | `5/5` | True | `+0.80` | False | Fluid: predicted safe, tipped |
+
 - Conclusion: The tipping boundary is bracketed: u*(1+r)>1 is conservative (0 false negatives), the fluid model is optimistic (0 false positives); the true boundary lies between.
 
 ### E2d — Bucket capacity and Retry-After jitter sensitivity
@@ -284,6 +322,7 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | `(c)` `passthrough` + `auto_protect` + burst | 1..3 | `0/3` stuck (`3/3` rescued) | rec `42.0 s`, `42.0 s`, `40.0 s` (`final` `0.9842`, `0.9944`, `1.0227`) | `42.0 s` |
 
 - Conclusion: **PASS** — the detector catches collapse `~28 s` after burst end with `0/3` false alarms, and `auto_protect` rescues `3/3` runs (median recovery `42.0 s` from burst end, `~13–14 s` after switching).
+- Timing split (`e8_c_autoprotect_s1..3`): `42.0 s` median total = `28.00 s` detection after burst end (`29.22 s`, `28.00 s`, `26.06 s`) + `13.94 s` recovery after switch (`12.78 s`, `14.00 s`, `13.94 s`).
 
 ### E9 — Rate-limiter accounting sensitivity audit
 - Date: 2026-12-18
@@ -348,3 +387,34 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 - Stage E (`spend-cap` fault, `results/e11_spend_cap.csv`): `sdk_default` sent `368` wire attempts (`78` retries wasted on non-retryable `429`s, `4.23` attempts/job); `gateway` sent `277` wire attempts (`0` retries wasted, `3.18` attempts/job).
 - Plot: `results/e11.png`
 - Conclusion: On `openai-documented`, stacking `tenacity` collapses throughput (`79` jobs, `5.767` att/call, `STUCK`), while `gateway` (`13 s` recovery, `5.39 s` p95) and `paced_queue` (`245` jobs) stay `HEALTHY`; `gateway` also eliminates all wasted retries on non-retryable `429`s (`78 -> 0`).
+
+### E12 — Detector false alarms across 12 virtual hours
+- Date: 2026-12-18
+- Status: logged
+- Question: What is the `MetastabilityDetector` false-alarm rate over `>= 6` hours of normal `80%` load and harmless short spikes?
+- Config + seed: `experiments/run_e12.py`, `sdk_default`, `80%` utilization, `failed_costs_quota=True`, `12` seeds (`1..12`) × `1800 s` (`6.0 h` per variant = `12.0 h` total). `normal_80pct`: no bursts; `short_spikes`: five `0.7 × 2 s` spikes per run (`t=300..1500 s`, `0/12` tipped).
+- Result (`results/e12_detector_fa.csv`):
+
+| Variant | Virtual hours | False alarms | Rate (/hr) | 95% Poisson upper bound | `at_risk` events |
+|---|---|---|---|---|---|
+| `normal_80pct` | 6.0 h | 0 | 0.000 | `<= 0.499 / hr` | 0 |
+| `short_spikes` (`0.7 × 2 s`) | 6.0 h | 0 | 0.000 | `<= 0.499 / hr` | 0 |
+| Combined | 12.0 h | 0 | 0.000 | `<= 0.250 / hr` | 0 |
+
+- Conclusion: `0` false alarms across `12.0` virtual hours (`95%` upper bound `<= 0.250 / hr` combined, `<= 0.499 / hr` per variant).
+
+### E13 — `Retry-After` sensitivity on E2 baseline
+- Date: 2026-12-18
+- Status: logged
+- Question: Does random `Retry-After` (`1–10 s`) or a missing `Retry-After` header (SDK exponential backoff `0.5 s, 1.0 s`) change whether `openai-documented` tips?
+- Config + seed: `experiments/run_e13.py`, `sdk_default`, `80%` utilization, `failed_costs_quota=True`, burst `0.1` capacity for `{2, 10, 30} s`, seeds `1..5` (`45` runs).
+- Result (`results/e13_retry_after.csv`, tipped `k/5`):
+
+| Variant | 2 s burst | 10 s burst | 30 s burst |
+|---|---|---|---|
+| `fixed_5s` | 5/5 | 5/5 | 5/5 |
+| `random_1_10s` (`U[1, 10) s`) | 0/5 | 5/5 | 5/5 |
+| `missing` (exp backoff `0.5, 1.0 s`) | 0/5 | 0/5 | 0/5 |
+
+- Conclusion: Random `1–10 s` `Retry-After` prevents the `2 s` tip (`0/5`) by breaking synchronized `5 s` waves, but `10 s` and `30 s` bursts still tip `5/5`. Missing `Retry-After` (`0/5` across all durations) avoids `5 s` periodic waves and completes/exhausts retries before a sustained backlog forms.
+- Sanity check (`30 s` burst, `seed=1`): `missing` is not an artifact—it executes `1,682` retries (`amp=1.038`, `comp=8,711`, `rec=35.0 s`) vs `fixed_5s` (`26,827` retries, `amp=1.956`, `comp=2,400`, `rec=None`). In 5 s bins after `burst_end=150 s` (`[150..180 s]`), `missing` sends `[230, 247, 239, 214, 280, 462]` with rejections `[233, 243, 240, 213, 107, 0]` (its `0.5 s + 1.0 s` backoff exhausts retries *inside* the burst so post-burst load stays ~80 req/s and drains the debt by `t=175 s`), whereas `fixed_5s` carries `5 s` retry waves past `burst_end` (`sent=[236, 228, 240, 263, 446, 563]`, `rej=[237, 228, 241, 161, 224, 314]`).
