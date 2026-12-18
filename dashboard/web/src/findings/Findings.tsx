@@ -350,6 +350,27 @@ function Validation({ validation }: FindingsData) {
               only with a low cap that is then released ({e9.drain_release_25_rescued[0]} of{" "}
               {e9.drain_release_25_rescued[1]} at 25% for 30&nbsp;s).
             </li>
+            <li>
+              <strong>Retry timing (E13):</strong> Fixed Retry-After values synchronize retries into
+              waves ({validation.e13.fixed_all_tipped[0]} of {validation.e13.fixed_all_tipped[1]}{" "}
+              tipped); random values ({validation.e13.random_2s_tipped[0]} of{" "}
+              {validation.e13.random_2s_tipped[1]} at 2&nbsp;s) or the SDK&apos;s own backoff (
+              {validation.e13.missing_all_tipped[0]} of {validation.e13.missing_all_tipped[1]})
+              tipped less.
+            </li>
+            <li>
+              <strong>Detector &amp; auto-rescue (E12, E8):</strong>{" "}
+              {validation.e12.false_alarms} false alarms in {validation.e12.hours} simulated hours;
+              auto-rescue took {validation.e8_split.detect_s}&nbsp;s detection plus{" "}
+              {validation.e8_split.recover_s}&nbsp;s recovery.
+            </li>
+            <li>
+              <strong>Boundary (E2b, E2c):</strong> Every miss of each model falls on its expected
+              side (simple formula: {validation.bracket_misses.simple_fp} conservative,{" "}
+              {validation.bracket_misses.simple_fn} optimistic; fluid model:{" "}
+              {validation.bracket_misses.fluid_fp} conservative,{" "}
+              {validation.bracket_misses.fluid_fn} optimistic).
+            </li>
           </ul>
         </div>
         <div className="finding-copy">

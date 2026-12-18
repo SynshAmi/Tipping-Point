@@ -7,6 +7,7 @@ Each finding also has the `replay` of the cell that shows it best.
 
 import csv
 from dataclasses import asdict
+import json
 from pathlib import Path
 from typing import Any
 
@@ -198,6 +199,9 @@ def _validation() -> dict[str, Any]:
     e10_gemini = read_csv(RESULTS_DIR / "e10_gemini.csv")
     e11_sum = read_csv(RESULTS_DIR / "e11_summary.csv")
     e11_sc = read_csv(RESULTS_DIR / "e11_spend_cap.csv")
+    e12_rows = read_csv(RESULTS_DIR / "e12_detector_fa.csv")
+    e13_rows = read_csv(RESULTS_DIR / "e13_retry_after.csv")
+    e2b_rows = read_csv(RESULTS_DIR / "E2b.csv")
 
     def _e9_tipped(mode: str, dur: float | None = None) -> tuple[int, int]:
         sub = [
@@ -217,6 +221,36 @@ def _validation() -> dict[str, Any]:
     }
     sc_map = {r["setup"]: int(r["retries_wasted_on_non_retryable_429s"]) for r in e11_sc}
 
+    def _e13_tipped(var: str, dur: float | None = None) -> tuple[int, int]:
+        sub = [r for r in e13_rows if r["variant"] == var and (dur is None or r["burst_duration_s"] == dur)]
+        return sum(1 for r in sub if r["metastable"]), len(sub)
+
+    # E8 detection + post-switch recovery split
+    e8_det: list[float] = []
+    e8_post: list[float] = []
+    for s in (1, 2, 3):
+        d = json.loads((RESULTS_DIR / "real" / f"e8_c_autoprotect_s{s}.json").read_text(encoding="utf-8"))
+        rec = float(d["summary"]["recovery_time_s"])
+        ev = d["detector_metrics"]["auto_protect_events"][0]["t_s"] - 130.0
+        e8_det.append(ev)
+        e8_post.append(rec - ev)
+    e8_det.sort()
+    e8_post.sort()
+
+    # E2b/E2c boundary miss direction
+    by_cell: dict[tuple[float, int], list[bool]] = {}
+    for r in e2b_rows:
+        by_cell.setdefault((float(r["baseline_utilization"]), int(r["max_retries"])), []).append(bool(r["metastable"]))
+    simple_fp = simple_fn = fluid_fp = fluid_fn = 0
+    for (u, mr), vals in by_cell.items():
+        actual = sum(vals) >= 3
+        simp = u * (1 + mr) > 1.0
+        fl = predict_stuck(u, mr, calls_per_task=5, rpm_limit=6000)
+        simple_fp += int(simp and not actual)
+        simple_fn += int(not simp and actual)
+        fluid_fp += int(fl and not actual)
+        fluid_fn += int(not fl and actual)
+
     return {
         "e9": {
             "floor60_2s_tipped": list(_e9_tipped("bucket_debit_floor60", 2.0)),
@@ -233,5 +267,24 @@ def _validation() -> dict[str, Any]:
         "e11": {
             "openai_documented": oai_e11,
             "spend_cap_wasted": sc_map,
+        },
+        "e12": {
+            "hours": round(sum(float(r["duration_s"]) for r in e12_rows) / 3600.0),
+            "false_alarms": sum(int(r["false_alarms"]) for r in e12_rows),
+        },
+        "e13": {
+            "fixed_all_tipped": list(_e13_tipped("fixed_5s")),
+            "random_2s_tipped": list(_e13_tipped("random_1_10s", 2.0)),
+            "missing_all_tipped": list(_e13_tipped("missing")),
+        },
+        "e8_split": {
+            "detect_s": round(e8_det[1]),
+            "recover_s": round(e8_post[1]),
+        },
+        "bracket_misses": {
+            "simple_fp": simple_fp,
+            "simple_fn": simple_fn,
+            "fluid_fp": fluid_fp,
+            "fluid_fn": fluid_fn,
         },
     }

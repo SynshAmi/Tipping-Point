@@ -65,6 +65,14 @@ export interface FindingsData {
       openai_documented: Record<string, { completed: number; verdict: string }>;
       spend_cap_wasted: Record<string, number>;
     };
+    e12: { hours: number; false_alarms: number };
+    e13: {
+      fixed_all_tipped: [number, number];
+      random_2s_tipped: [number, number];
+      missing_all_tipped: [number, number];
+    };
+    e8_split: { detect_s: number; recover_s: number };
+    bracket_misses: { simple_fp: number; simple_fn: number; fluid_fp: number; fluid_fn: number };
   };
 }
 
