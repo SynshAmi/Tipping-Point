@@ -181,10 +181,15 @@ class Provider:
             if (self._rng is not None and self.config.retry_after_jitter_s > 0.0)
             else 0.0
         )
+        ra = (
+            None
+            if self.config.retry_after_s is None
+            else self.config.retry_after_s + jitter
+        )
         return ProviderResponse(
             accepted=False,
             latency_s=self.config.reject_latency_s,
-            retry_after_s=self.config.retry_after_s + jitter,
+            retry_after_s=ra,
         )
 
     def call(self, env: simpy.Environment, n_tokens: int):
