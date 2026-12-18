@@ -69,10 +69,18 @@ npm --prefix dashboard/web install
 npm --prefix dashboard/web run dev
 ```
 
-### CLI
+### Chaos proxy & provider probe
+
+`tippingpoint chaos` runs a local OpenAI-compatible fake provider with configurable rate-limiter accounting (`openai-documented`, `groq-measured`, `gemini-measured`, or any E9 mode) and fault injection (`burst`, `spend-cap`, `missing-retry-after`, `random-retry-after`), reporting `HEALTHY`/`DEGRADED`/`STUCK` on `Ctrl+C` or `GET /report`.
 
 ```powershell
-.venv\Scripts\python.exe -m tippingpoint.analyze examples/default_setup.yaml --out report.md
+tippingpoint chaos --mode openai-documented --rpm 600 --port 8080 --fault burst --at 60 --duration 10 --depth 0.1
+```
+
+`tippingpoint probe` measures a real OpenAI-compatible provider's enforcement window, whether `429`s debit quota, and `Retry-After` / `x-ratelimit-*` headers.
+
+```powershell
+tippingpoint probe --base-url https://api.groq.com/openai/v1 --model qwen/qwen3.8-27b --key-env GROQ_API_KEY --out results/probe.csv
 ```
 
 ### Gateway

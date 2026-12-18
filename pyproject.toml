@@ -20,8 +20,11 @@ dependencies = [
     "pyyaml",
 ]
 
+[project.scripts]
+tippingpoint = "tippingpoint.cli:main"
+
 [tool.setuptools.packages.find]
-include = ["tippingpoint*"]
+include = ["tippingpoint*", "realhttp*", "gateway*"]
 
 [tool.pytest.ini_options]
 testpaths = ["tests"]
