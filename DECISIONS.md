@@ -274,3 +274,7 @@ Format: decision · why · rejected alternatives.
 ### D50 — Real provider probe (E10) maps Groq to `bucket_free`
 - **Why:** Validate which E9 rate-limiter accounting model matches a real free-tier OpenAI-compatible API (`qwen/qwen3.8-27b` on Groq).
 - **Finding:** Groq enforces a `~10`-request token bucket refilling at `1 token / 6 s` (`10 RPM`, `Retry-After: 6`), `8,000 TPM`, `100 RPD` (`14m24s` per request), and **does not debit quota on 429s** (`idle` `6.25 s` vs `hammer` `6.20 s`, `x-ratelimit-remaining-requests` unchanged on 429). This maps closest to `bucket_free` (with multi-second bucket capacity), confirming that `failed_costs_quota=True` is an OpenAI-documented policy rather than universal across providers.
+
+### D51 — Rejection debiting is the decisive property for collapse (E10)
+- **Why:** Both Groq (`bucket_free`, `10 RPM`) and Gemini (`sliding_60s` + `free`, `15 RPM`) do not debit quota on `429` rejections, whereas OpenAI documents that unsuccessful requests count toward per-minute limits (`D29`).
+- **Decision:** Treat whether a provider debits rejected requests (`reject_cost="debit"` vs `"free"`) as the primary property deciding if retry-driven metastability is possible; E9 shows `bucket_free` and `sliding_60s` never tip (`0/5`), while `debit` modes tip across 1 s buckets and 10 s sliding windows.

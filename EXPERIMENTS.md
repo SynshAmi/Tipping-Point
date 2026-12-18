@@ -312,13 +312,19 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 - Plot: `results/e9.png`
 - Conclusion: The 2 s tipping headline depends on `-60 s` carry-over debt in a 1 s bucket (`floor0` and `10 s` sliding recover from 2 s, though both still tip at 10–30 s; `60 s` sliding and `free` always recover). `retry_budget` (`15/15`) and `25%` drain-and-release admission control (`4/5`) both rescue stuck runs to `>= 0.98` goodput, reversing our earlier claim that admission control cannot rescue.
 
-### E10 — Real free-tier provider rate-limiter probe (Groq)
+### E10 — Real free-tier provider rate-limiter probe (Groq & Gemini)
 - Date: 2026-12-18
 - Status: logged
-- Question: For a real free-tier OpenAI-compatible provider (Groq `qwen/qwen3.8-27b`), what is the enforcement window, do 429s count against quota, and what `Retry-After` / `x-ratelimit-*` headers are returned?
-- Config + seed: `realhttp/probe.py` against `https://api.groq.com/openai/v1` (`qwen/qwen3.8-27b`, `max_tokens=1`, prompt `"hi"` = `14` tokens, `142` total requests in `results/e10_groq.csv`). P1: `55 s` at `0.75 req/s` (`43` reqs). P2: `3` reps of `idle` vs `6 s` `hammer` separated by `65 s` gaps. Mock validation (`--validate-mock`): `5/5` E9 modes identified (`bucket_debit_floor60`, `bucket_debit_floor0`, `bucket_free`, `sliding_10s_debit`, `sliding_60s_debit`).
-- Result (`results/e10_groq.csv`, `85` HTTP `200`, `57` HTTP `429`):
-  - **Window & refill (P1):** `11` requests succeeded before first `429` at `14.73 s`; thereafter exactly `1` request succeeded every `6.67 s` (`10 RPM` = `1 token / 6.0 s` with ~10-token burst capacity).
-  - **Do rejections count (P2 + headers):** **No.** `idle` recovery = `[6.34, 6.25, 6.17] s`; `hammer` recovery = `[6.20, 3.14, 6.67] s` with `hammer_200s = [1, 0, 1]` (requests succeeded *during* hammering). On every `429`, `x-ratelimit-remaining-requests` remained unchanged (e.g. `88`, `87`, ..., `82`).
-  - **Headers:** `x-ratelimit-limit-requests=100` (24 h sliding, `14m24s` per request), `x-ratelimit-limit-tokens=8000` (TPM, `105ms` reset per `14`-token call), and on every `429`, `Retry-After: 6` (exact `6 s`).
-- Conclusion: Groq `qwen/qwen3.8-27b` behaves as a token bucket (`~10` capacity, `6 s` refill = `10 RPM`) where **rejections do not debit quota** — closest to `bucket_free` (with larger bucket capacity), which recovers `0/5` tipped across all E9 burst durations.
+- Question: For real free-tier OpenAI-compatible providers (Groq `qwen/qwen3.8-27b` and Gemini `gemini-3.5-flash-lite`), what is the enforcement window, do 429s count against quota, and what `Retry-After` / `x-ratelimit-*` headers are returned?
+- Config + seed: `realhttp/probe.py` (`max_tokens=1`, prompt `"hi"`):
+  - **Groq** (`https://api.groq.com/openai/v1`, `qwen/qwen3.8-27b`, `142` reqs in `results/e10_groq.csv`): P1 `55 s` at `0.75 req/s`; P2 `3` reps of `idle` vs `6 s` `hammer` (`65 s` gaps).
+  - **Gemini** (`https://generativelanguage.googleapis.com/v1beta/openai`, `gemini-3.5-flash-lite`, `127` reqs in `results/e10_gemini.csv`): P1 `65 s` at `0.31 req/s`; P2 `2` reps of `idle` vs `6 s` `hammer` (`65 s` gaps).
+  - Mock validation (`--validate-mock`): `5/5` E9 modes identified.
+- Result:
+
+| Provider / Model | Window & refill | Rejections count? | `Retry-After` / headers | Closest E9 mode |
+|---|---|---|---|---|
+| Groq (`qwen/qwen3.8-27b`) | `~10` token bucket, `1 token / 6.0 s` (`10 RPM`) | **No** (`idle` `[6.34,6.25,6.17]s` vs `hammer` `[6.20,3.14,6.67]s`, `rem_req` unchanged on 429) | `Retry-After: 6`; `x-ratelimit-limit-requests=100` (24h), `tpm=8000` | `bucket_free` (multi-s bucket) |
+| Gemini (`gemini-3.5-flash-lite`) | `~60 s` window (`15 RPM`, `58.1 s` to clear 15-req burst) | **No** (`18` consecutive 429s did not extend `~60 s` window; `hammer_200s=[0,1]`) | None (no `Retry-After` or `x-ratelimit-*` headers) | `sliding_60s` + `free` (between `sliding_60s_debit` & `bucket_free`) |
+
+- Conclusion: Neither tested free-tier provider debits quota on 429s: Groq behaves like `bucket_free` (`10 RPM`, `Retry-After: 6`) and Gemini like `sliding_60s` + `free` (`15 RPM`, no `Retry-After`). Both recover without collapse in E9.

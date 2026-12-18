@@ -83,6 +83,8 @@ class LimiterProber:
 
         if status in (401, 402, 403, 404):
             raise SafetyStop(f"Stopping on HTTP {status}: {resp.text[:200]}")
+        if status == 429 and "limit: 0" in resp.text:
+            raise SafetyStop(f"Stopping on 429 limit: 0: {resp.text[:200]}")
         if status >= 500:
             self._streak_5xx += 1
             if self._streak_5xx >= 3:
@@ -315,6 +317,7 @@ def main() -> None:
     parser.add_argument("--model", default="llama-3.1-8b-instant")
     parser.add_argument("--rpm", type=float, default=30.0)
     parser.add_argument("--p1-s", type=float, default=120.0)
+    parser.add_argument("--reps", type=int, default=3)
     parser.add_argument("--api-key-env", default="GROQ_API_KEY")
     parser.add_argument("--out", type=Path, default=Path("results/e10_probe.csv"))
     args = parser.parse_args()
@@ -336,7 +339,7 @@ def main() -> None:
             prober,
             rpm_limit=args.rpm,
             hammer_s=6.0,
-            reps=3,
+            reps=args.reps,
             gap_s=65.0,
             max_wait_s=65.0,
             poll_interval_s=3.0,
