@@ -233,17 +233,23 @@ def _run_one(preset: str, setup: str, seed: int) -> dict[str, Any]:
         rep = chaos_app.state.build_report()
 
     jobs = rep.get("jobs", {})
+    total_jobs = int(jobs.get("total", completed))
+    succ = int(rep["successes"])
+    wire = int(rep["wire_attempts"])
     return {
         "preset": preset,
         "setup": setup,
         "seed": seed,
+        "total_jobs": total_jobs,
         "completed_jobs": completed,
+        "abandoned_jobs": max(0, total_jobs - completed),
         "attempts_per_job": jobs.get("attempts_per_job"),
+        "attempts_per_call": round(wire / succ, 3) if succ > 0 else None,
         "recovery_time_s": rep["time_to_recover_s"],
         "p95_latency_s": round(p95, 3),
         "verdict": rep["verdict"],
-        "wire_attempts": rep["wire_attempts"],
-        "successes": rep["successes"],
+        "wire_attempts": wire,
+        "successes": succ,
     }
 
 
@@ -289,7 +295,9 @@ def _summarize_and_plot(rows: list[dict[str, Any]]) -> None:
                     "preset": preset,
                     "setup": setup,
                     "med_completed_jobs": round(float(np.median([r["completed_jobs"] for r in sub])), 1),
+                    "med_abandoned_jobs": round(float(np.median([r["abandoned_jobs"] for r in sub])), 1),
                     "med_attempts_per_job": round(float(np.median([r["attempts_per_job"] for r in sub])), 2),
+                    "med_attempts_per_call": round(float(np.median([r["attempts_per_call"] for r in sub])), 3),
                     "med_recovery_s": round(float(np.median(recs)), 1) if recs else None,
                     "med_p95_s": round(float(np.median([r["p95_latency_s"] for r in sub])), 2),
                     "verdict": maj_verdict,
@@ -319,7 +327,7 @@ def _summarize_and_plot(rows: list[dict[str, Any]]) -> None:
 
 def main() -> None:
     tasks = [(p, st, s) for p in PRESET_SETTINGS for st in SETUPS for s in SEEDS]
-    with multiprocessing.Pool(processes=10) as pool:
+    with multiprocessing.Pool(processes=15) as pool:
         rows = pool.starmap(_run_one, tasks)
 
     OUT_RUNS.parent.mkdir(parents=True, exist_ok=True)
