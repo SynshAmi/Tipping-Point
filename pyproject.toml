@@ -20,6 +20,9 @@ dependencies = [
     "pyyaml",
 ]
 
+[project.scripts]
+tippingpoint = "tippingpoint.cli:main"
+
 [tool.setuptools.packages.find]
 include = ["tippingpoint*"]
 
