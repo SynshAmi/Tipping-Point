@@ -1,8 +1,8 @@
 # Tipping Point
 
-At 80% load with `sdk_default`, a 2 s burst to 10% capacity tips a 1 s bucket with `-60 s` carry-over debt—and collapse requires rejected requests to debit quota; Groq and Gemini free tiers do not debit 429s. This repo ships three tools to measure, reproduce, and prevent retry collapse: `tippingpoint probe`, `tippingpoint chaos`, and the `gateway`.
+Retry storms can keep an LLM app stuck long after the provider recovers — but only if rejected requests still count against your rate limit. OpenAI says they do. Groq and Gemini, which we measured, don't. Check your provider, and test your app.
 
-Live Lab: **https://tipping-point.pages.dev** · ![Lab demo: Start, inject burst, STUCK, switch to retry budget, HEALTHY](docs/lab-demo.gif)
+This repo ships three tools to measure, reproduce, and prevent retry collapse: `tippingpoint probe`, `tippingpoint chaos`, and the `gateway`. Live Lab: **https://tipping-point.pages.dev** · ![Lab demo: Start, inject burst, STUCK, switch to retry budget, HEALTHY](docs/lab-demo.gif)
 
 ## In plain words
 

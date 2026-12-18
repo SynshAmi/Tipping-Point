@@ -46,7 +46,8 @@ export function Cli() {
           <h2 id="sec-probe">tippingpoint probe</h2>
           <p>
             Measure your real provider’s rate-limit window, whether <code>429</code> rejections
-            debit quota, and its <code>Retry-After</code> and <code>x-ratelimit-*</code> headers.
+            count against your rate limit, and its <code>Retry-After</code> and{" "}
+            <code>x-ratelimit-*</code> headers.
           </p>
           <pre className="cli-code">
             <code>{PROBE_CMD}</code>

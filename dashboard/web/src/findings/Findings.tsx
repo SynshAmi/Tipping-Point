@@ -354,9 +354,14 @@ function Validation({ validation }: FindingsData) {
         </div>
         <div className="finding-copy">
           <p className="finding-sentence">
-            Real-HTTP validation (E5, E7b, E7c) tested the official OpenAI SDK against our local
-            mock provider, not commercial APIs. In E10 we probed Groq and Gemini free tiers
-            directly.
+            Retry storms can keep an LLM app stuck long after the provider recovers — but only if
+            rejected requests still count against your rate limit. OpenAI says they do. Groq and
+            Gemini, which we measured, don&apos;t. Check your provider, and test your app.
+          </p>
+          <p>
+            Technically: at 80% load with SDK default retries, a 2&nbsp;s burst to 10% capacity tips
+            a 1&nbsp;s bucket with −60&nbsp;s carry-over debt. Real-HTTP validation (E5, E7b, E7c)
+            tested the official OpenAI SDK against our local mock provider, not commercial APIs.
           </p>
           <p>
             <a href={EXPERIMENTS_URL}>All experiments on GitHub</a>

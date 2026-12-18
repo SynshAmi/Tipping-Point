@@ -116,6 +116,7 @@ def create_chaos_app(
     state: dict[str, Any] = {
         "wire_attempts": 0,
         "successes": 0,
+        "num_429s": 0,
         "retry_counts": Counter(),
         "wasted_non_retryable": 0,
         "success_times": [],
@@ -155,16 +156,16 @@ def create_chaos_app(
         )
         ratio = post_gp / baseline_gp if baseline_gp > 0 else (1.0 if succ > 0 else 0.0)
 
-        # Time to recover (first 10s rolling >= 0.9 * baseline after fault_end + 10s)
+        # Sustained recovery (D21/D23): only recovered if final 30 s stays >= 0.9 * baseline.
         time_to_recover: float | None = None
-        if spec.fault != "none" and now >= fault_end + 10.0 and baseline_gp > 0:
+        if spec.fault != "none" and now >= fault_end + 10.0 and baseline_gp > 0 and ratio >= 0.9:
             for sec in range(int(fault_end) + 10, int(now) + 1):
                 win_gp = sum(1 for t in succ_times if sec - 10 <= t < sec) / 10.0
                 if win_gp >= 0.9 * baseline_gp:
                     time_to_recover = round(sec - fault_end, 2)
                     break
 
-        if ratio >= 0.9 or now < spec.at_s:
+        if ratio >= 0.9 or now < spec.at_s or (state["num_429s"] == 0 and ratio >= 0.5):
             verdict = "HEALTHY"
         elif ratio < 0.5 and (spec.fault == "none" or now >= fault_end + 30.0):
             verdict = "STUCK"
@@ -225,6 +226,7 @@ def create_chaos_app(
 
         # Spend-cap / insufficient_quota non-retryable 429 fault
         if spec.fault == "spend-cap" and _in_fault_window(now):
+            state["num_429s"] += 1
             if rc > 0:
                 state["wasted_non_retryable"] += 1
             if job_id:
@@ -249,6 +251,7 @@ def create_chaos_app(
 
         resp = provider.try_acquire(now, n_tokens)
         if not resp.accepted:
+            state["num_429s"] += 1
             await asyncio.sleep(resp.latency_s)
             headers: dict[str, str] = {}
             omit_ra = (
