@@ -25,6 +25,7 @@ test("the page shows four findings and their figures", async ({ page }) => {
     "Two seconds can be enough.",
     "We can predict the range.",
     "Preventing is not rescuing.",
+    "It depends on whether 429s cost quota.",
   ]);
   const isolation = finding(page, "Retries alone").getByRole("table");
   await expect(isolation.getByRole("row")).toHaveCount(6);
@@ -114,6 +115,6 @@ test("the page fits a narrow screen", async ({ page }) => {
     page.evaluate(() => document.documentElement.scrollWidth - document.documentElement.clientWidth);
   expect(await overflow()).toBe(0);
   await page.getByText("How we measured").first().click();
-  await expect(page.getByRole("link", { name: "All experiments on GitHub" })).toBeVisible();
+  await expect(page.getByRole("link", { name: "All experiments on GitHub" }).first()).toBeVisible();
   expect(await overflow()).toBe(0);
 });

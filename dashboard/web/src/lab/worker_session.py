@@ -6,7 +6,7 @@ from typing import Any
 
 import numpy as np
 
-from live import LIVE_DURATION_S, LiveRun, live_config
+from live import LIVE_DURATION_S, PROVIDER_PRESETS, LiveRun, live_config
 from tippingpoint.config import Config
 from tippingpoint.policies import make_policy
 
@@ -19,6 +19,11 @@ _REPLAY_FIELDS = {
     "max_retries",
     "baseline_utilization",
     "bucket_capacity_s",
+    "limiter",
+    "window_s",
+    "reject_cost",
+    "debt_floor_s",
+    "retry_after_s",
     "retry_after_jitter_s",
     "burst_enabled",
     "burst_capacity_fraction",
@@ -65,6 +70,11 @@ def _validate_replay(raw_json: str) -> dict[str, Any]:
         "max_retries",
         "baseline_utilization",
         "bucket_capacity_s",
+        "limiter",
+        "window_s",
+        "reject_cost",
+        "debt_floor_s",
+        "retry_after_s",
         "retry_after_jitter_s",
         "burst_enabled",
         "burst_capacity_fraction",
@@ -144,6 +154,12 @@ class WorkerSession:
                 self.run.set_policy(str(cmd["name"]))
             elif kind == "set_toggle":
                 self.run.set_toggle(str(cmd["name"]), bool(cmd["value"]))
+            elif kind == "set_provider":
+                preset = str(cmd["preset"])
+                if preset not in PROVIDER_PRESETS:
+                    raise ValueError(f"Unknown provider preset: {preset!r}")
+                cfg = replace(self.run.config, **PROVIDER_PRESETS[preset])
+                return json.dumps(self._start(cfg))
             elif kind == "set_speed":
                 spd = int(cmd["speed"])
                 if spd not in (1, 5, 20):

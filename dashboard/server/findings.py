@@ -46,13 +46,14 @@ def _replay_of(cells: list[Cell], **position: Any) -> dict[str, Any]:
 
 
 def findings() -> dict[str, Any]:
-    """Return the four findings; `config` is what every run used unless varied."""
+    """Return the four findings plus E9-E11 validation; `config` is what every run used unless varied."""
     return {
         "config": asdict(Config()),
         "isolation": _isolation(),
         "tipping": _tipping(),
         "boundary": _boundary(),
         "policies": _policies(),
+        "validation": _validation(),
     }
 
 
@@ -186,4 +187,51 @@ def _policies() -> dict[str, Any]:
         "rescue_window_s": run_e4b.RESCUE_WINDOW_S,
         "cells": cells,
         "replay": _replay_of(cells, test="rescue", policy="retry_budget"),
+    }
+
+
+def _validation() -> dict[str, Any]:
+    """E9-E11 accounting sensitivity, real free-tier probes, and chaos proxy comparison."""
+    e9_rows = read_csv(RESULTS_DIR / "e9_main.csv")
+    e9_drain = read_csv(RESULTS_DIR / "e9_drain_release.csv")
+    e10_groq = read_csv(RESULTS_DIR / "e10_groq.csv")
+    e10_gemini = read_csv(RESULTS_DIR / "e10_gemini.csv")
+    e11_sum = read_csv(RESULTS_DIR / "e11_summary.csv")
+    e11_sc = read_csv(RESULTS_DIR / "e11_spend_cap.csv")
+
+    def _e9_tipped(mode: str, dur: float | None = None) -> tuple[int, int]:
+        sub = [
+            r for r in e9_rows
+            if r["mode"] == mode and (dur is None or r["burst_duration_s"] == dur)
+        ]
+        return sum(1 for r in sub if r["tipped"]), len(sub)
+
+    dr25 = [r for r in e9_drain if r["cap"] == 0.25]
+    oai_e11 = {
+        r["setup"]: {
+            "completed": int(r["med_completed_jobs"]),
+            "verdict": r["verdict"],
+        }
+        for r in e11_sum
+        if r["preset"] == "openai-documented"
+    }
+    sc_map = {r["setup"]: int(r["retries_wasted_on_non_retryable_429s"]) for r in e11_sc}
+
+    return {
+        "e9": {
+            "floor60_2s_tipped": list(_e9_tipped("bucket_debit_floor60", 2.0)),
+            "floor0_2s_tipped": list(_e9_tipped("bucket_debit_floor0", 2.0)),
+            "floor0_10s_tipped": list(_e9_tipped("bucket_debit_floor0", 10.0)),
+            "free_all_tipped": list(_e9_tipped("bucket_free")),
+            "sliding60_all_tipped": list(_e9_tipped("sliding_60s_debit")),
+            "drain_release_25_rescued": [sum(1 for r in dr25 if r["rescued"]), len(dr25)],
+        },
+        "e10": {
+            "groq_reqs": len(e10_groq),
+            "gemini_reqs": len(e10_gemini),
+        },
+        "e11": {
+            "openai_documented": oai_e11,
+            "spend_cap_wasted": sc_map,
+        },
     }

@@ -117,3 +117,20 @@ test("second load fetches no Pyodide assets over the network", async ({ page }) 
   await expect(page.locator(".main-button")).toHaveText("Start", { timeout: 30_000 });
   expect(networkFetches).toEqual([]);
 });
+
+test("Provider selector switches presets and updates note", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".main-button")).toHaveText("Start", { timeout: 30_000 });
+  await page.getByRole("button", { name: "Setup" }).click();
+  const select = page.getByLabel("Provider");
+  await expect(select).toHaveValue("openai-documented");
+  await expect(page.locator(".setup")).toContainText("From OpenAI docs, not measured");
+
+  await select.selectOption("groq-measured");
+  await expect(page.locator(".setup")).toContainText("Measured on free tiers, Dec 2026");
+  await expect(page.locator(".main-button")).toHaveText("Start", { timeout: 10_000 });
+
+  await select.selectOption("gemini-measured");
+  await expect(page.locator(".setup")).toContainText("Measured on free tiers, Dec 2026");
+  await expect(page.locator(".main-button")).toHaveText("Start", { timeout: 10_000 });
+});

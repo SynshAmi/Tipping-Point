@@ -1,8 +1,8 @@
 # Tipping Point
 
-A short rate-limit burst can leave LLM-agent fleets stuck in failure long after capacity returns; this repo simulates the collapse, validates it over real HTTP with the OpenAI SDK, and fixes it in a gateway.
+At 80% load with `sdk_default`, a 2 s burst to 10% capacity tips a 1 s bucket with `-60 s` carry-over debt—and collapse requires rejected requests to debit quota; Groq and Gemini free tiers do not debit 429s. This repo ships three tools to measure, reproduce, and prevent retry collapse: `tippingpoint probe`, `tippingpoint chaos`, and the `gateway`.
 
-![Lab demo: Start, inject burst, STUCK, switch to retry budget, HEALTHY](docs/lab-demo.gif)
+Live Lab: **https://tipping-point.pages.dev** · ![Lab demo: Start, inject burst, STUCK, switch to retry budget, HEALTHY](docs/lab-demo.gif)
 
 ## In plain words
 
@@ -43,9 +43,10 @@ Full tables and raw configs in [EXPERIMENTS.md](EXPERIMENTS.md):
 
 - **Sustaining cause (E3):** `0/20` runs stuck with all toggles off; `15/15` stuck with `failed_costs_quota` across retrying policies.
 - **Tipping grid (E2, E2b–E2d):** `>= 2/3` stuck in `52/64` cells (`2 s` at 10% capacity tips `3/3`); `u*(1+r) > 1` matches `32/40` (`FN=0`) and fluid model matches `35/40` (`FP=0`).
-- **Policies (E4f, E4b):** `retry_budget` prevents `10/10` (`0` shed) and rescues `5/5` (`18 s`); `admission_control` prevents `10/10` (`379` shed) but rescues `0/5` (`0 s` jitter).
-- **Real HTTP (E5, E7b, E7c):** `4/4` E5 configs match sim verdicts (`3/3`) and median recovery (`0.0%` diff); gateway `retry_budget` prevents `3/3`, rescues `3/3` (`16.0 s`), at `100.02%` normal-load goodput (`+0.031 s` p95).
-- **Detector (E8):** `3/3` detected (`28.06 s` median), `0/3` false alarms (~21 min normal traffic), `auto_protect` rescues `3/3` (`42.0 s`).
+- **Policies (E4f, E4b, E9):** `retry_budget` prevents `10/10` (`0` shed) and rescues `15/15` (`19 s`); unbounded `admission_control` prevents `10/10` (`379` shed) and rescues `0/5` (`0 s` jitter), though a `25%` drain-and-release cap for `30 s` rescues `4/5`.
+- **Real HTTP vs mock (E5, E7b, E7c):** `4/4` E5 configs match sim verdicts (`3/3`) and median recovery (`0.0%` diff) using the official OpenAI SDK against our local mock provider (not commercial APIs); gateway `retry_budget` prevents `3/3`, rescues `3/3` (`16.0 s`), at `100.02%` normal-load goodput (`+0.031 s` p95).
+- **Real free tiers (E10):** Probing Groq (`142` reqs) and Gemini (`127` reqs) free tiers shows neither debits quota on `429`s (`bucket_free` / `sliding_60s` + `free`).
+- **Detector (E8):** `3/3` detected (`28.06 s` median), `0/3` false alarms observed across 3 runs (~21 min normal traffic), `auto_protect` rescues `3/3` (`42.0 s`).
 
 ## Architecture
 

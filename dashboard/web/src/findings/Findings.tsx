@@ -21,6 +21,7 @@ export function Findings() {
       <Tipping {...data} />
       <Prediction {...data} />
       <Policies {...data} />
+      {data.validation && <Validation {...data} />}
     </>
   );
 }
@@ -147,12 +148,15 @@ function Prediction({ config, boundary }: FindingsData) {
         >
           <p>{stuckRule(config)}</p>
           <p>
-            The simple formula expects trouble when load × (1&nbsp;+&nbsp;max&nbsp;retries) is above 1.
-            The fluid model treats requests as a steady flow and leaves out short waves of retries.
+            The simple formula expects trouble when load × (1&nbsp;+&nbsp;max&nbsp;retries) is above 1
+            and had 0 false negatives (misses are on the conservative side: 8 false positives).
+            The fluid model treats requests as a steady flow and had 0 false positives (misses are on
+            the optimistic side: 5 false negatives).
           </p>
           <p>
-            In E2d, a larger token bucket or some jitter on Retry-After moved the measured
-            boundary toward the fluid model.
+            In E2d, a larger token bucket or 2&nbsp;s jitter on Retry-After moved the measured
+            boundary toward the fluid model, though E9 showed +10&nbsp;s jitter still fails on a 1&nbsp;s
+            bucket with −60&nbsp;s debt.
           </p>
         </Method>
       }
@@ -184,7 +188,7 @@ function Policies({ config, policies }: FindingsData) {
       number="04"
       headline="Preventing is not rescuing."
       sentence={
-        "Retry budget and circuit breaker do both. Admission control prevents the collapse " +
+        "Retry budget and circuit breaker do both. Unbounded admission control prevents the collapse " +
         `but, with a fixed Retry-After of ${config.retry_after_s}\u00a0s, never rescued a stuck system.`
       }
       replay={policies.replay}
@@ -211,7 +215,9 @@ function Policies({ config, policies }: FindingsData) {
             {policies.rescue_window_s} s to recover.
           </p>
           <p>
-            In E4c, random jitter on Retry-After let admission control rescue the system too.
+            In E4c, 5&nbsp;s Retry-After jitter let admission control rescue the system; in E9,
+            static caps (10–50%) stayed capped below normal goodput, while a 25% drain-and-release
+            cap for 30&nbsp;s rescued 4 of 5 runs.
           </p>
         </Method>
       }
@@ -300,6 +306,64 @@ function Method({ facts, children }: { facts: [string, ReactNode][]; children: R
         <a href={EXPERIMENTS_URL}>All experiments on GitHub</a>
       </p>
     </div>
+  );
+}
+
+function Validation({ validation }: FindingsData) {
+  if (!validation) return null;
+  const { e9, e10, e11 } = validation;
+  const oai = e11.openai_documented;
+  return (
+    <section className="finding" aria-labelledby="finding-05">
+      <header className="finding-band">
+        <div className="finding-head">
+          <p className="label">Finding 05</p>
+          <h2 id="finding-05">It depends on whether 429s cost quota.</h2>
+        </div>
+      </header>
+      <div className="finding-body">
+        <div className="finding-figure">
+          <ul className="detail-list">
+            <li>
+              <strong>Accounting (E9):</strong> Collapse needs rejected requests to cost quota. With
+              −60&nbsp;s debt carry-over, a 2&nbsp;s burst tipped {e9.floor60_2s_tipped[0]} of{" "}
+              {e9.floor60_2s_tipped[1]} runs; without debt, 2&nbsp;s tipped {e9.floor0_2s_tipped[0]}{" "}
+              of {e9.floor0_2s_tipped[1]} and 10&nbsp;s bursts tipped {e9.floor0_10s_tipped[0]} of{" "}
+              {e9.floor0_10s_tipped[1]} to about half throughput. A 60&nbsp;s window (
+              {e9.sliding60_all_tipped[0]} of {e9.sliding60_all_tipped[1]}) or free rejections (
+              {e9.free_all_tipped[0]} of {e9.free_all_tipped[1]}) never tipped.
+            </li>
+            <li>
+              <strong>Real free tiers (E10):</strong> Two real providers (Groq, {e10.groq_reqs}{" "}
+              requests; Gemini, {e10.gemini_reqs} requests) do not charge quota for rejections.
+              OpenAI documents that it does (not measured by us).
+            </li>
+            <li>
+              <strong>Chaos proxy comparison (E11):</strong> Under OpenAI-documented accounting,
+              stacked retries (SDK + tenacity) went {oai.sdk_tenacity?.verdict} (
+              {oai.sdk_tenacity?.completed} jobs); a paced queue ({oai.paced_queue?.completed} jobs,{" "}
+              {oai.paced_queue?.verdict}) and the gateway ({oai.gateway?.completed} jobs,{" "}
+              {oai.gateway?.verdict}) stayed healthy, and the paced queue completed the most jobs.
+            </li>
+            <li>
+              <strong>Rescue:</strong> The retry budget fully rescues; admission control rescues
+              only with a low cap that is then released ({e9.drain_release_25_rescued[0]} of{" "}
+              {e9.drain_release_25_rescued[1]} at 25% for 30&nbsp;s).
+            </li>
+          </ul>
+        </div>
+        <div className="finding-copy">
+          <p className="finding-sentence">
+            Real-HTTP validation (E5, E7b, E7c) tested the official OpenAI SDK against our local
+            mock provider, not commercial APIs. In E10 we probed Groq and Gemini free tiers
+            directly.
+          </p>
+          <p>
+            <a href={EXPERIMENTS_URL}>All experiments on GitHub</a>
+          </p>
+        </div>
+      </div>
+    </section>
   );
 }
 

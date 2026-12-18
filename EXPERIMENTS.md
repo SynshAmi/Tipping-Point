@@ -334,22 +334,23 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 - Date: 2026-12-18
 - Status: logged
 - Question: Under identical workloads against `tippingpoint chaos` (`openai-documented` and `groq-measured`), how do 5 client setups (`sdk_default`, `sdk_tenacity`, `paced_queue`, `litellm_router`, `gateway`) compare?
-- Config + seed: `experiments/run_e11.py`, `180 s` runs, `5` calls/job, `80%` utilization, burst `0.1` capacity at `t=60 s` for `10 s`, seeds `1..3`. `openai-documented` at `600 RPM` / `700k TPM`; `groq-measured` scaled `12x` (`120 RPM` / `96k TPM`, preserving `60 s` bucket, `reject_cost="free"`, `Retry-After: 6 s`). Stage E extra run: `spend-cap` (`insufficient_quota`) fault at `t=20 s` for `30 s` (`60 s` run, seed `1`).
+- Config + seed: `experiments/run_e11.py`, `180 s` runs, **1 job = 5 sequential LLM calls with a 60 s job deadline**, `80%` utilization, burst `0.1` capacity at `t=60 s` for `10 s`, seeds `1..3`. `openai-documented` at `600 RPM` / `700k TPM`; `groq-measured` scaled `12x` (`120 RPM` / `96k TPM`, preserving `60 s` bucket, `reject_cost="free"`, `Retry-After: 6 s`). Stage E extra run: `spend-cap` (`insufficient_quota`) fault at `t=20 s` for `30 s` (`60 s` run, seed `1`).
 - Result (`results/e11_summary.csv`, medians over 3 seeds):
 
-| Preset | Setup | Completed jobs | Attempts/job | Recovery (s) | p95 (s) | Verdict |
-|---|---|---|---|---|---|---|
-| `openai-documented` | `sdk_default` | 178 | 5.36 | 18.0 | 20.58 | DEGRADED |
-| `openai-documented` | `sdk_tenacity` | 79 | 8.08 | — | 10.44 | STUCK |
-| `openai-documented` | `paced_queue` | 250 | 4.55 | 21.0 | 13.66 | HEALTHY |
-| `openai-documented` | `litellm_router` | 189 | 5.38 | 18.0 | 19.64 | DEGRADED |
-| `openai-documented` | `gateway` | 226 | 4.65 | 12.0 | 5.41 | HEALTHY |
-| `groq-measured` | `sdk_default` | 56 | 5.00 | 18.0 | 0.34 | DEGRADED |
-| `groq-measured` | `sdk_tenacity` | 56 | 5.00 | 18.0 | 0.35 | DEGRADED |
-| `groq-measured` | `paced_queue` | 55 | 4.81 | 10.0 | 30.94 | HEALTHY |
-| `groq-measured` | `litellm_router` | 56 | 5.00 | 18.0 | 0.36 | DEGRADED |
-| `groq-measured` | `gateway` | 56 | 5.00 | 18.0 | 0.35 | DEGRADED |
+| Preset | Setup | Completed | Abandoned | Att/job | Att/call | Recovery (s) | p95 (s) | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| `openai-documented` | `sdk_default` | 189 | 100 | 5.29 | 1.448 | 27.0 | 15.54 | STUCK |
+| `openai-documented` | `sdk_tenacity` | 76 | 213 | 8.13 | 5.746 | — | 10.50 | STUCK |
+| `openai-documented` | `paced_queue` | 246 | 43 | 4.56 | 1.017 | 21.0 | 14.39 | HEALTHY |
+| `openai-documented` | `litellm_router` | 209 | 80 | 5.16 | 1.357 | 17.0 | 16.61 | STUCK |
+| `openai-documented` | `gateway` | 220 | 63 | 4.64 | 1.101 | 14.0 | 5.38 | HEALTHY |
+| `groq-measured` | `sdk_default` | 56 | 0 | 5.00 | 1.000 | 18.0 | 0.34 | DEGRADED |
+| `groq-measured` | `sdk_tenacity` | 56 | 0 | 5.00 | 1.000 | 18.0 | 0.35 | DEGRADED |
+| `groq-measured` | `paced_queue` | 55 | 4 | 4.81 | 1.000 | 10.0 | 30.07 | HEALTHY |
+| `groq-measured` | `litellm_router` | 56 | 0 | 5.00 | 1.000 | 18.0 | 0.36 | DEGRADED |
+| `groq-measured` | `gateway` | 56 | 0 | 5.00 | 1.000 | 18.0 | 0.36 | DEGRADED |
 
+- Note on `groq-measured`: all 4 non-paced setups have identical job/attempt counts because the `60 s` bucket (`120` tokens) absorbed the `10 s` burst with **0 `429`s** (`wire_attempts == successes`: `240/240`, `330/330`, `280/280`), so no retries fired and every setup processed the exact same seeded arrivals (`DEGRADED` is 30 s Poisson tail variance at `2 req/s`). `paced_queue` abandoned `4` jobs whose 60 s deadline expired while queued near `180 s` (`43` abandoned on `openai-documented`).
 - Stage E (`spend-cap` fault, `results/e11_spend_cap.csv`): `sdk_default` sent `368` wire attempts (`78` retries wasted on non-retryable `429`s, `4.23` attempts/job); `gateway` sent `277` wire attempts (`0` retries wasted, `3.18` attempts/job).
 - Plot: `results/e11.png`
-- Conclusion: On `openai-documented`, stacking `tenacity` on top of SDK retries collapses throughput (`79` jobs, `STUCK`), while `gateway` (`12 s` recovery, `5.41 s` p95) and `paced_queue` (`250` jobs) stay `HEALTHY`; `gateway` also eliminates all wasted retries on non-retryable `429`s (`78 -> 0`). On `groq-measured` (`bucket_free`), all setups complete `55–56` jobs.
+- Conclusion: On `openai-documented`, stacking `tenacity` collapses throughput (`76` jobs, `5.746` att/call, `STUCK`), while `gateway` (`14 s` recovery, `5.38 s` p95) and `paced_queue` (`246` jobs) stay `HEALTHY`; `gateway` also eliminates all wasted retries on non-retryable `429`s (`78 -> 0`). On `groq-measured` (`bucket_free`), 0 `429`s occur and all non-paced setups complete `56` jobs.
