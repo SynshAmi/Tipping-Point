@@ -31,6 +31,7 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | E8 | Does the gateway detector catch metastability with 0 false alarms and trigger `auto_protect`? | 3 | logged |
 | E9 | How sensitive is the tipping-point and rescue result to rate-limiter accounting assumptions? | A | logged |
 | E10 | How does a real free-tier provider's rate limiter behave (window, 429 cost, headers)? | B | logged |
+| E11 | How do 5 real client setups compare on the `tippingpoint chaos` proxy? | D/E | logged |
 
 ## Log
 
@@ -328,3 +329,27 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | Gemini (`gemini-3.5-flash-lite`) | `~60 s` window (`15 RPM`, `58.1 s` to clear 15-req burst) | **No** (`18` consecutive 429s did not extend `~60 s` window; `hammer_200s=[0,1]`) | None (no `Retry-After` or `x-ratelimit-*` headers) | `sliding_60s` + `free` (between `sliding_60s_debit` & `bucket_free`) |
 
 - Conclusion: Neither tested free-tier provider debits quota on 429s: Groq behaves like `bucket_free` (`10 RPM`, `Retry-After: 6`) and Gemini like `sliding_60s` + `free` (`15 RPM`, no `Retry-After`). Both recover without collapse in E9.
+
+### E11 — Client comparison on the `tippingpoint chaos` proxy
+- Date: 2026-12-18
+- Status: logged
+- Question: Under identical workloads against `tippingpoint chaos` (`openai-documented` and `groq-measured`), how do 5 client setups (`sdk_default`, `sdk_tenacity`, `paced_queue`, `litellm_router`, `gateway`) compare?
+- Config + seed: `experiments/run_e11.py`, `180 s` runs, `5` calls/job, `80%` utilization, burst `0.1` capacity at `t=60 s` for `10 s`, seeds `1..3`. `openai-documented` at `600 RPM` / `700k TPM`; `groq-measured` scaled `12x` (`120 RPM` / `96k TPM`, preserving `60 s` bucket, `reject_cost="free"`, `Retry-After: 6 s`). Stage E extra run: `spend-cap` (`insufficient_quota`) fault at `t=20 s` for `30 s` (`60 s` run, seed `1`).
+- Result (`results/e11_summary.csv`, medians over 3 seeds):
+
+| Preset | Setup | Completed jobs | Attempts/job | Recovery (s) | p95 (s) | Verdict |
+|---|---|---|---|---|---|---|
+| `openai-documented` | `sdk_default` | 178 | 5.36 | 18.0 | 20.58 | DEGRADED |
+| `openai-documented` | `sdk_tenacity` | 79 | 8.08 | — | 10.44 | STUCK |
+| `openai-documented` | `paced_queue` | 250 | 4.55 | 21.0 | 13.66 | HEALTHY |
+| `openai-documented` | `litellm_router` | 189 | 5.38 | 18.0 | 19.64 | DEGRADED |
+| `openai-documented` | `gateway` | 226 | 4.65 | 12.0 | 5.41 | HEALTHY |
+| `groq-measured` | `sdk_default` | 56 | 5.00 | 18.0 | 0.34 | DEGRADED |
+| `groq-measured` | `sdk_tenacity` | 56 | 5.00 | 18.0 | 0.35 | DEGRADED |
+| `groq-measured` | `paced_queue` | 55 | 4.81 | 10.0 | 30.94 | HEALTHY |
+| `groq-measured` | `litellm_router` | 56 | 5.00 | 18.0 | 0.36 | DEGRADED |
+| `groq-measured` | `gateway` | 56 | 5.00 | 18.0 | 0.35 | DEGRADED |
+
+- Stage E (`spend-cap` fault, `results/e11_spend_cap.csv`): `sdk_default` sent `368` wire attempts (`78` retries wasted on non-retryable `429`s, `4.23` attempts/job); `gateway` sent `277` wire attempts (`0` retries wasted, `3.18` attempts/job).
+- Plot: `results/e11.png`
+- Conclusion: On `openai-documented`, stacking `tenacity` on top of SDK retries collapses throughput (`79` jobs, `STUCK`), while `gateway` (`12 s` recovery, `5.41 s` p95) and `paced_queue` (`250` jobs) stay `HEALTHY`; `gateway` also eliminates all wasted retries on non-retryable `429`s (`78 -> 0`). On `groq-measured` (`bucket_free`), all setups complete `55–56` jobs.

@@ -1,0 +1,11 @@
+preset,setup,med_completed_jobs,med_attempts_per_job,med_recovery_s,med_p95_s,verdict
+openai-documented,sdk_default,178.0,5.36,18.0,20.58,DEGRADED
+openai-documented,sdk_tenacity,79.0,8.08,,10.44,STUCK
+openai-documented,paced_queue,250.0,4.55,21.0,13.66,HEALTHY
+openai-documented,litellm_router,189.0,5.38,18.0,19.64,DEGRADED
+openai-documented,gateway,226.0,4.65,12.0,5.41,HEALTHY
+groq-measured,sdk_default,56.0,5.0,18.0,0.34,DEGRADED
+groq-measured,sdk_tenacity,56.0,5.0,18.0,0.35,DEGRADED
+groq-measured,paced_queue,55.0,4.81,10.0,30.94,HEALTHY
+groq-measured,litellm_router,56.0,5.0,18.0,0.36,DEGRADED
+groq-measured,gateway,56.0,5.0,18.0,0.35,DEGRADED
