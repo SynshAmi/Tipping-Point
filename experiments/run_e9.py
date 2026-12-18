@@ -67,6 +67,8 @@ def _run_main_one(mode_name: str, mode_kw: dict[str, Any], dur: float, seed: int
         "burst_offset_s": round(offset, 4),
         "baseline_goodput": round(s["baseline_goodput"], 4),
         "metastable": s["metastable"],
+        "relapsed": s["relapsed"],
+        "tipped": s["metastable"] or s["relapsed"],
         "recovery_time_s": s["recovery_time_s"],
         "final_goodput_ratio": round(s["final_goodput_ratio"], 4),
         "amplification": round(s["retry_amplification"], 4),
@@ -190,7 +192,7 @@ def _plot(main_rows: list[dict[str, Any]], rescue_rows: list[dict[str, Any]]) ->
     for i, m in enumerate(mode_names):
         for j, d in enumerate(DURATIONS):
             cell = [r for r in main_rows if r["mode"] == m and r["burst_duration_s"] == d]
-            grid[i, j] = sum(1 for r in cell if r["metastable"]) / len(cell)
+            grid[i, j] = sum(1 for r in cell if r["tipped"]) / len(cell)
 
     fig, axes = plt.subplots(1, 2, figsize=(12, 4.8), gridspec_kw={"width_ratios": [1, 1.3]})
     im = axes[0].imshow(grid, aspect="auto", cmap="RdYlGn_r", vmin=0.0, vmax=1.0)
@@ -241,7 +243,7 @@ def main() -> None:
         writer.writerows(main_rows)
 
     mode_map = dict(MODES)
-    tipped_runs = [r for r in main_rows if r["metastable"]]
+    tipped_runs = [r for r in main_rows if r["tipped"]]
     rescue_tasks = [
         (r["mode"], mode_map[r["mode"]], r["burst_duration_s"], r["seed"], lbl, pol, cap)
         for r in tipped_runs

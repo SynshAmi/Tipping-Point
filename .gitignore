@@ -19,6 +19,10 @@ build/
 # Audit
 audit/
 
+# Secrets
+.env
+.env.*
+
 # Per-run sweep folders (combined CSVs and PNGs stay tracked)
 results/E2*/
 

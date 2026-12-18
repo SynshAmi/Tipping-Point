@@ -30,6 +30,7 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | E7c | Does gateway v0 rescue stuck runs (Config 5) after fixing `httpx` stall? | 3 | logged |
 | E8 | Does the gateway detector catch metastability with 0 false alarms and trigger `auto_protect`? | 3 | logged |
 | E9 | How sensitive is the tipping-point and rescue result to rate-limiter accounting assumptions? | A | logged |
+| E10 | How does a real free-tier provider's rate limiter behave (window, 429 cost, headers)? | B | logged |
 
 ## Log
 
@@ -293,9 +294,9 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | Mode | 2 s burst | 10 s burst | 30 s burst |
 |---|---|---|---|
 | `bucket_debit_floor60` (current) | 5/5 (`0.07`) | 5/5 (`0.07`) | 5/5 (`0.06`) |
-| `bucket_debit_floor0` | 0/5 (`0.99`) | 3/5 (`0.51`) | 1/5 (`0.51`) |
+| `bucket_debit_floor0` | 0/5 (`0.99`) | 5/5 (`0.51`) | 1/5 (`0.51`) |
 | `bucket_free` | 0/5 (`0.99`) | 0/5 (`0.99`) | 0/5 (`0.99`) |
-| `sliding_10s_debit` | 0/5 (`0.58`; 3/5 relapsed) | 5/5 (`0.54`) | 4/5 (`0.54`) |
+| `sliding_10s_debit` | 3/5 (`0.58`) | 5/5 (`0.54`) | 5/5 (`0.54`) |
 | `sliding_60s_debit` | 0/5 (`0.99`) | 0/5 (`0.99`) | 0/5 (`0.99`) |
 
 - Rescue (`results/e9_rescue.csv`, `bucket_debit_floor60`, 15 tipped runs, sustained `>= 0.9` recovery) & drain-and-release (`results/e9_drain_release.csv`, 5 tipped runs each):
@@ -310,3 +311,20 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
   - `(d)` `admission_control` at `50/35/25/10%` caps: **refuted** for static caps (`0/15` sustained), **partially confirmed for drain-and-release** at `25%` (`4/5` rescued to `0.98` goodput after 30 s cap release, reversing our earlier "admission control can't rescue" E4b claim when a temporary <33% drain cap is used).
 - Plot: `results/e9.png`
 - Conclusion: The 2 s tipping headline depends on `-60 s` carry-over debt in a 1 s bucket (`floor0` and `10 s` sliding recover from 2 s, though both still tip at 10–30 s; `60 s` sliding and `free` always recover). `retry_budget` (`15/15`) and `25%` drain-and-release admission control (`4/5`) both rescue stuck runs to `>= 0.98` goodput, reversing our earlier claim that admission control cannot rescue.
+
+### E10 — Real free-tier provider rate-limiter probe (Groq & Gemini)
+- Date: 2026-12-18
+- Status: logged
+- Question: For real free-tier OpenAI-compatible providers (Groq `qwen/qwen3.8-27b` and Gemini `gemini-3.5-flash-lite`), what is the enforcement window, do 429s count against quota, and what `Retry-After` / `x-ratelimit-*` headers are returned?
+- Config + seed: `realhttp/probe.py` (`max_tokens=1`, prompt `"hi"`):
+  - **Groq** (`https://api.groq.com/openai/v1`, `qwen/qwen3.8-27b`, `142` reqs in `results/e10_groq.csv`): P1 `55 s` at `0.75 req/s`; P2 `3` reps of `idle` vs `6 s` `hammer` (`65 s` gaps).
+  - **Gemini** (`https://generativelanguage.googleapis.com/v1beta/openai`, `gemini-3.5-flash-lite`, `127` reqs in `results/e10_gemini.csv`): P1 `65 s` at `0.31 req/s`; P2 `2` reps of `idle` vs `6 s` `hammer` (`65 s` gaps).
+  - Mock validation (`--validate-mock`): `5/5` E9 modes identified.
+- Result:
+
+| Provider / Model | Window & refill | Rejections count? | `Retry-After` / headers | Closest E9 mode |
+|---|---|---|---|---|
+| Groq (`qwen/qwen3.8-27b`) | `~10` token bucket, `1 token / 6.0 s` (`10 RPM`) | **No** (`idle` `[6.34,6.25,6.17]s` vs `hammer` `[6.20,3.14,6.67]s`, `rem_req` unchanged on 429) | `Retry-After: 6`; `x-ratelimit-limit-requests=100` (24h), `tpm=8000` | `bucket_free` (multi-s bucket) |
+| Gemini (`gemini-3.5-flash-lite`) | `~60 s` window (`15 RPM`, `58.1 s` to clear 15-req burst) | **No** (`18` consecutive 429s did not extend `~60 s` window; `hammer_200s=[0,1]`) | None (no `Retry-After` or `x-ratelimit-*` headers) | `sliding_60s` + `free` (between `sliding_60s_debit` & `bucket_free`) |
+
+- Conclusion: Neither tested free-tier provider debits quota on 429s: Groq behaves like `bucket_free` (`10 RPM`, `Retry-After: 6`) and Gemini like `sliding_60s` + `free` (`15 RPM`, no `Retry-After`). Both recover without collapse in E9.
