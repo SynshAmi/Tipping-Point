@@ -21,7 +21,7 @@ export function Findings() {
       <Tipping {...data} />
       <Prediction {...data} />
       <Policies {...data} />
-      {data.validation && <Validation {...data} />}
+      <Validation />
     </>
   );
 }
@@ -48,7 +48,6 @@ function Isolation({ config, isolation }: FindingsData) {
       method={
         <Method
           facts={[
-            ["Experiment", "E3"],
             ["Load", percent(config.baseline_utilization)],
             ["Burst", burstText(config)],
             ["Seeds", seedText(isolation.seeds)],
@@ -96,7 +95,6 @@ function Tipping({ config, tipping }: FindingsData) {
       method={
         <Method
           facts={[
-            ["Experiment", "E2"],
             ["Policy", POLICIES.sdk_default],
             ["Effect on", TOGGLES.failed_costs_quota.name],
             ["Load", percent(config.baseline_utilization)],
@@ -136,7 +134,6 @@ function Prediction({ config, boundary }: FindingsData) {
       method={
         <Method
           facts={[
-            ["Experiments", "E2b, E2c, E2d"],
             ["Policy", POLICIES.sdk_default],
             ["Effect on", TOGGLES.failed_costs_quota.name],
             ["Burst", burstText(config)],
@@ -154,9 +151,9 @@ function Prediction({ config, boundary }: FindingsData) {
             the optimistic side: 5 false negatives).
           </p>
           <p>
-            In E2d, a larger token bucket or 2&nbsp;s jitter on Retry-After moved the measured
-            boundary toward the fluid model, though E9 showed +10&nbsp;s jitter still fails on a 1&nbsp;s
-            bucket with −60&nbsp;s debt.
+            A larger token bucket or 2&nbsp;s jitter on Retry-After moved the measured boundary
+            toward the fluid model, though +10&nbsp;s jitter still fails when rejected requests carry
+            debt.
           </p>
         </Method>
       }
@@ -198,11 +195,9 @@ function Policies({ config, policies }: FindingsData) {
           facts={[
             ["Load", percent(config.baseline_utilization)],
             ["Burst", burstText(config)],
-            ["Preventing: experiment", "E4f"],
             ["Preventing: effects on", TOGGLES.failed_costs_quota.name],
             ["Preventing: seeds", seedText(policies.prevent_seeds)],
             ["Preventing: runs", runs("prevent")],
-            ["Rescuing: experiment", "E4b"],
             ["Rescuing: effect on", TOGGLES.failed_costs_quota.name],
             ["Rescuing: seeds", seedText(policies.rescue_seeds)],
             ["Rescuing: runs", runs("rescue")],
@@ -210,14 +205,14 @@ function Policies({ config, policies }: FindingsData) {
         >
           <p>{stuckRule(config)}</p>
           <p>
-            In E4b the run starts with the SDK default and gets stuck. The policy changes{" "}
+            In the rescue runs, the run starts with the SDK default and gets stuck. The policy changes{" "}
             {policies.switch_after_burst_end_s} s after the burst ends, and has{" "}
             {policies.rescue_window_s} s to recover.
           </p>
           <p>
-            In E4c, 5&nbsp;s Retry-After jitter let admission control rescue the system; in E9,
-            static caps (10–50%) stayed capped below normal goodput, while a 25% drain-and-release
-            cap for 30&nbsp;s rescued 4 of 5 runs.
+            Random 5&nbsp;s Retry-After jitter let admission control rescue the system, while
+            static caps (10% to 50%) stayed below normal throughput; a temporary 25% cap for
+            30&nbsp;s that is then released rescued 4 of 5 runs.
           </p>
         </Method>
       }
@@ -309,83 +304,48 @@ function Method({ facts, children }: { facts: [string, ReactNode][]; children: R
   );
 }
 
-function Validation({ validation }: FindingsData) {
-  if (!validation) return null;
-  const { e9, e10, e11 } = validation;
-  const oai = e11.openai_documented;
+function Validation() {
   return (
     <section className="finding" aria-labelledby="finding-05">
       <header className="finding-band">
         <div className="finding-head">
           <p className="label">Finding 05</p>
-          <h2 id="finding-05">It depends on whether 429s cost quota.</h2>
+          <h2 id="finding-05">What changed after testing real providers</h2>
         </div>
       </header>
       <div className="finding-body">
         <div className="finding-figure">
-          <ul className="detail-list">
+          <ul>
             <li>
-              <strong>Accounting (E9):</strong> Collapse needs rejected requests to cost quota. With
-              −60&nbsp;s debt carry-over, a 2&nbsp;s burst tipped {e9.floor60_2s_tipped[0]} of{" "}
-              {e9.floor60_2s_tipped[1]} runs; without debt, 2&nbsp;s tipped {e9.floor0_2s_tipped[0]}{" "}
-              of {e9.floor0_2s_tipped[1]} and 10&nbsp;s bursts tipped {e9.floor0_10s_tipped[0]} of{" "}
-              {e9.floor0_10s_tipped[1]} to about half throughput. A 60&nbsp;s window (
-              {e9.sliding60_all_tipped[0]} of {e9.sliding60_all_tipped[1]}) or free rejections (
-              {e9.free_all_tipped[0]} of {e9.free_all_tipped[1]}) never tipped.
+              Collapse only happens when rejected requests still count against your rate limit.
+              When they don&apos;t, the system recovers on its own.
             </li>
             <li>
-              <strong>Real free tiers (E10):</strong> Two real providers (Groq, {e10.groq_reqs}{" "}
-              requests; Gemini, {e10.gemini_reqs} requests) do not charge quota for rejections.
-              OpenAI documents that it does (not measured by us).
+              We measured two real providers, Groq and Gemini. Neither counts rejections.
+              OpenAI&apos;s docs say it does.
             </li>
             <li>
-              <strong>Chaos proxy comparison (E11):</strong> Under OpenAI-documented accounting,
-              stacked retries (SDK + tenacity) went {oai.sdk_tenacity?.verdict} (
-              {oai.sdk_tenacity?.completed} jobs); a paced queue ({oai.paced_queue?.completed} jobs,{" "}
-              {oai.paced_queue?.verdict}) and the gateway ({oai.gateway?.completed} jobs,{" "}
-              {oai.gateway?.verdict}) stayed healthy, and the paced queue completed the most jobs.
+              The danger is retries that land after capacity comes back. A fixed Retry-After keeps
+              sending retry waves; retries that give up early don&apos;t.
             </li>
             <li>
-              <strong>Rescue:</strong> The retry budget fully rescues; admission control rescues
-              only with a low cap that is then released ({e9.drain_release_25_rescued[0]} of{" "}
-              {e9.drain_release_25_rescued[1]} at 25% for 30&nbsp;s).
+              Stacking retry layers (the SDK plus your own retry loop) was the worst setup we
+              tested. Pacing requests or a shared retry budget kept things healthy.
             </li>
             <li>
-              <strong>Retry timing (E13):</strong> Fixed Retry-After values synchronize retries into
-              waves ({validation.e13.fixed_all_tipped[0]} of {validation.e13.fixed_all_tipped[1]}{" "}
-              tipped); random values ({validation.e13.random_2s_tipped[0]} of{" "}
-              {validation.e13.random_2s_tipped[1]} at 2&nbsp;s) or the SDK&apos;s own backoff (
-              {validation.e13.missing_all_tipped[0]} of {validation.e13.missing_all_tipped[1]})
-              tipped less.
-            </li>
-            <li>
-              <strong>Detector &amp; auto-rescue (E12, E8):</strong>{" "}
-              {validation.e12.false_alarms} false alarms in {validation.e12.hours} simulated hours;
-              auto-rescue took {validation.e8_split.detect_s}&nbsp;s detection plus{" "}
-              {validation.e8_split.recover_s}&nbsp;s recovery.
-            </li>
-            <li>
-              <strong>Boundary (E2b, E2c):</strong> Every miss of each model falls on its expected
-              side (simple formula: {validation.bracket_misses.simple_fp} conservative,{" "}
-              {validation.bracket_misses.simple_fn} optimistic; fluid model:{" "}
-              {validation.bracket_misses.fluid_fp} conservative,{" "}
-              {validation.bracket_misses.fluid_fn} optimistic).
+              Once stuck, a shared retry budget recovers fully. Cutting traffic only helps if you
+              cut it hard and then let go.
             </li>
           </ul>
         </div>
         <div className="finding-copy">
           <p className="finding-sentence">
-            Retry storms can keep an LLM app stuck long after the provider recovers — but only if
+            Retry storms can keep an LLM app stuck long after the provider recovers, but only if
             rejected requests still count against your rate limit. OpenAI says they do. Groq and
             Gemini, which we measured, don&apos;t. Check your provider, and test your app.
           </p>
           <p>
-            Technically: at 80% load with SDK default retries, a 2&nbsp;s burst to 10% capacity tips
-            a 1&nbsp;s bucket with −60&nbsp;s carry-over debt. Real-HTTP validation (E5, E7b, E7c)
-            tested the official OpenAI SDK against our local mock provider, not commercial APIs.
-          </p>
-          <p>
-            <a href={EXPERIMENTS_URL}>All experiments on GitHub</a>
+            Full numbers and methods are on <a href={EXPERIMENTS_URL}>GitHub</a>.
           </p>
         </div>
       </div>

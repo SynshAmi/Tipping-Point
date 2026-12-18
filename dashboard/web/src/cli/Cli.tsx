@@ -1,25 +1,23 @@
+import { useState } from "react";
 import "../how-it-works/how-it-works.css";
 import "./cli.css";
 
-const PROBE_CMD = `pip install -e .
-tippingpoint probe \\
-  --base-url https://api.groq.com/openai/v1 \\
-  --model qwen/qwen3.8-27b \\
-  --key-env GROQ_API_KEY \\
-  --out results/probe.csv`;
+const PROBE_LINES = [
+  "pip install -e .",
+  "tippingpoint probe \\\n  --base-url https://api.groq.com/openai/v1 \\\n  --model qwen/qwen3.8-27b \\\n  --key-env GROQ_API_KEY \\\n  --out results/probe.csv",
+];
 
-const CHAOS_CMD = `pip install -e .
-tippingpoint chaos \\
-  --mode openai-documented \\
-  --rpm 600 --port 8080 \\
-  --fault burst --at 60 --duration 10 --depth 0.1`;
+const CHAOS_LINES = [
+  "pip install -e .",
+  "tippingpoint chaos \\\n  --mode openai-documented \\\n  --rpm 600 --port 8080 \\\n  --fault burst --at 60 --duration 10 --depth 0.1",
+];
 
-const GATEWAY_CMD = `set GATEWAY_UPSTREAM_URL=http://127.0.0.1:8080
-python -m uvicorn gateway.app:app --port 8002 --workers 1
-# Point your OpenAI SDK base_url at http://127.0.0.1:8002/v1
-# Retries are capped at 10% (retry_budget); non-retryable 429s
-# return x-should-retry: false.`;
+const GATEWAY_LINES = [
+  "set GATEWAY_UPSTREAM_URL=http://127.0.0.1:8080",
+  "python -m uvicorn gateway.app:app --port 8002 --workers 1",
+];
 
+const REPORT_CMD = "curl localhost:8080/report";
 const EXAMPLE_REPORT = `{
   "elapsed_s": 180.0,
   "wire_attempts": 1344,
@@ -32,6 +30,51 @@ const EXAMPLE_REPORT = `{
   "time_to_recover_s": 12.0,
   "verdict": "HEALTHY"
 }`;
+
+function TerminalBlock({
+  commands,
+  output,
+  label,
+}: {
+  commands: string[];
+  output?: string;
+  label?: string;
+}) {
+  const [copied, setCopied] = useState(false);
+  const copyText = commands.join("\n");
+
+  function handleCopy() {
+    navigator.clipboard?.writeText(copyText).then(() => {
+      setCopied(true);
+      window.setTimeout(() => setCopied(false), 1500);
+    });
+  }
+
+  return (
+    <div className="cli-term">
+      <div className="cli-term-bar">
+        <span>terminal</span>
+        <button type="button" className="cli-copy" onClick={handleCopy}>
+          {copied ? "Copied" : "Copy"}
+        </button>
+      </div>
+      <pre className="cli-term-body" aria-label={label}>
+        <code>
+          {commands.map((cmd, i) => (
+            <span key={i}>
+              <span className="cli-prompt" aria-hidden="true">
+                {"$ "}
+              </span>
+              {cmd}
+              {"\n"}
+            </span>
+          ))}
+          {output && <span className="cli-output">{output}</span>}
+        </code>
+      </pre>
+    </div>
+  );
+}
 
 export function Cli() {
   return (
@@ -49,9 +92,7 @@ export function Cli() {
             count against your rate limit, and its <code>Retry-After</code> and{" "}
             <code>x-ratelimit-*</code> headers.
           </p>
-          <pre className="cli-code">
-            <code>{PROBE_CMD}</code>
-          </pre>
+          <TerminalBlock commands={PROBE_LINES} />
         </section>
 
         <section aria-labelledby="sec-chaos">
@@ -63,28 +104,27 @@ export function Cli() {
             <code>missing-retry-after</code>). Prints a verdict on <code>Ctrl+C</code> or{" "}
             <code>GET /report</code>.
           </p>
-          <pre className="cli-code">
-            <code>{CHAOS_CMD}</code>
-          </pre>
+          <TerminalBlock commands={CHAOS_LINES} />
         </section>
 
         <section aria-labelledby="sec-gateway">
           <h2 id="sec-gateway">Gateway</h2>
           <p>
             Run the OpenAI-compatible proxy in front of your provider to cap retries at 10% and stop
-            wasted retries on non-retryable <code>429</code>s.
+            wasted retries on non-retryable <code>429</code>s. Point your OpenAI SDK{" "}
+            <code>base_url</code> at <code>http://127.0.0.1:8002/v1</code>.
           </p>
-          <pre className="cli-code">
-            <code>{GATEWAY_CMD}</code>
-          </pre>
+          <TerminalBlock commands={GATEWAY_LINES} />
         </section>
 
         <section aria-labelledby="sec-report">
           <h2 id="sec-report">Example /report output</h2>
-          <pre className="cli-code" aria-label="Example chaos report">
-            <code>{EXAMPLE_REPORT}</code>
-          </pre>
-          <p className="small">
+          <TerminalBlock
+            commands={[REPORT_CMD]}
+            output={EXAMPLE_REPORT}
+            label="Example chaos report"
+          />
+          <p className="cli-legacy">
             Simulation sweep CLI (legacy):{" "}
             <code>python -m tippingpoint.analyze examples/default_setup.yaml --out report.md</code>
           </p>

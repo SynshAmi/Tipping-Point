@@ -1,6 +1,6 @@
 # Tipping Point
 
-Retry storms can keep an LLM app stuck long after the provider recovers — but only if rejected requests still count against your rate limit. OpenAI says they do. Groq and Gemini, which we measured, don't. Check your provider, and test your app.
+Retry storms can keep an LLM app stuck long after the provider recovers, but only if rejected requests still count against your rate limit. OpenAI says they do. Groq and Gemini, which we measured, don't. Check your provider, and test your app.
 
 This repo ships three tools to measure, reproduce, and prevent retry collapse: `tippingpoint probe`, `tippingpoint chaos`, and the `gateway`. Live Lab: **https://tipping-point.pages.dev** · ![Lab demo: Start, inject burst, STUCK, switch to retry budget, HEALTHY](docs/lab-demo.gif)
 
@@ -93,12 +93,12 @@ $env:GATEWAY_UPSTREAM_URL = "http://127.0.0.1:8001"
 
 ## Research basis and limitations
 
-- [Bronson et al., HotOS '21](https://doi.org/10.1145/3458336.3465286) — Stable → vulnerable → metastable lifecycle and deadline-abandoned work.
-- [Huang et al., OSDI '22](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang) — Capacity-drop triggers and workload/capacity amplification taxonomy.
-- [Alvaro / Isaacs et al., HotOS '25](https://doi.org/10.1145/3713082.3730380) — Combining simulation with analytical models to bracket tipping thresholds.
-- ["Bursts That Outlast Themselves" (2026)](https://arxiv.org/pdf/2611.13412) — Inference-layer metastability (prefix cache); we study the client/gateway layer.
-- ["Retry Amplification in Distributed Systems" (2026)](https://arxiv.org/pdf/2608.25403) — Retry amplification metric and retry budgeting.
-- [OpenAI API rate limits](https://help.openai.com/en/articles/5955598-api-rate-limits) — Unsuccessful requests contribute to per-minute limits; 1 s enforcement windows.
+- [Bronson et al., HotOS '21](https://doi.org/10.1145/3458336.3465286), Stable → vulnerable → metastable lifecycle and deadline-abandoned work.
+- [Huang et al., OSDI '22](https://www.usenix.org/conference/osdi22/presentation/huang-lexiang), Capacity-drop triggers and workload/capacity amplification taxonomy.
+- [Alvaro / Isaacs et al., HotOS '25](https://doi.org/10.1145/3713082.3730380), Combining simulation with analytical models to bracket tipping thresholds.
+- ["Bursts That Outlast Themselves" (2026)](https://arxiv.org/pdf/2611.13412), Inference-layer metastability (prefix cache); we study the client/gateway layer.
+- ["Retry Amplification in Distributed Systems" (2026)](https://arxiv.org/pdf/2608.25403), Retry amplification metric and retry budgeting.
+- [OpenAI API rate limits](https://help.openai.com/en/articles/5955598-api-rate-limits), Unsuccessful requests contribute to per-minute limits; 1 s enforcement windows.
 
 Limitations:
 - Simulation only: runs on a SimPy virtual clock, not live commercial API calls.

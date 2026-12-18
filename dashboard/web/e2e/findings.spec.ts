@@ -25,7 +25,7 @@ test("the page shows four findings and their figures", async ({ page }) => {
     "Two seconds can be enough.",
     "We can predict the range.",
     "Preventing is not rescuing.",
-    "It depends on whether 429s cost quota.",
+    "What changed after testing real providers",
   ]);
   const isolation = finding(page, "Retries alone").getByRole("table");
   await expect(isolation.getByRole("row")).toHaveCount(6);

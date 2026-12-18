@@ -151,20 +151,39 @@ export function TimeChart(props: Props) {
                 />
               </>
             )}
-            <Line {...still} {...reference} dataKey={level} type="stepBefore" />
-            {/* Carries the reference on to its label at the right edge. */}
-            <ReferenceLine
-              {...reference}
-              segment={[
-                { x: now.time, y: now.reference },
-                { x: endTime, y: now.reference },
-              ]}
-            />
-            <ReferenceLine
-              y={now.reference}
-              stroke="none"
-              label={{ value: referenceName, position: "right" }}
-            />
+            {props.shadeAbove ? (
+              <>
+                <Line {...still} {...reference} dataKey={level} type="stepBefore" />
+                {/* Carries the reference on to its label at the right edge. */}
+                <ReferenceLine
+                  {...reference}
+                  segment={[
+                    { x: now.time, y: now.reference },
+                    { x: endTime, y: now.reference },
+                  ]}
+                />
+                <ReferenceLine
+                  y={now.reference}
+                  stroke="none"
+                  label={{ value: referenceName, position: "right" }}
+                />
+              </>
+            ) : (
+              <>
+                <ReferenceLine
+                  {...reference}
+                  segment={[
+                    { x: 0, y: normal },
+                    { x: endTime, y: normal },
+                  ]}
+                />
+                <ReferenceLine
+                  y={normal}
+                  stroke="none"
+                  label={{ value: referenceName, position: "right" }}
+                />
+              </>
+            )}
             {/* An edge in the background color keeps the line readable on the lemon bands. */}
             {started && !props.shadeAbove && (
               <Line {...still} dataKey={value} stroke="var(--chart-bg)" strokeWidth={6} />
