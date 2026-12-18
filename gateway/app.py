@@ -1,6 +1,7 @@
 """FastAPI OpenAI-compatible gateway reusing tippingpoint.policies."""
 
 from contextlib import asynccontextmanager
+import json
 import os
 import time
 from typing import Any, Callable
@@ -14,6 +15,30 @@ from starlette.requests import ClientDisconnect
 
 from gateway.detector import MetastabilityDetector
 from tippingpoint.policies import RetryBudget
+
+
+NON_RETRYABLE_CODES = frozenset({
+    "insufficient_quota",
+    "billing_hard_limit_reached",
+    "spend_limit_exceeded",
+    "quota_exceeded",
+})
+
+
+def _is_non_retryable_429(content: bytes) -> bool:
+    try:
+        data = json.loads(content)
+    except (ValueError, TypeError):
+        return False
+    err = data.get("error") if isinstance(data, dict) else None
+    if not isinstance(err, dict):
+        return False
+    code = str(err.get("code") or "").lower()
+    err_type = str(err.get("type") or "").lower()
+    if code in NON_RETRYABLE_CODES or err_type in NON_RETRYABLE_CODES:
+        return True
+    msg = str(err.get("message") or "").lower()
+    return "spend" in msg and "cap" in msg or "billing" in msg and "limit" in msg
 
 
 class PolicyUpdate(BaseModel):
@@ -52,6 +77,7 @@ def create_app(
         "forwarded": 0,
         "shed_retries": 0,
         "upstream_429s": 0,
+        "non_retryable_429s": 0,
         "client": None,
     }
 
@@ -150,8 +176,11 @@ def create_app(
         t_resp = _now()
 
         is_up_429 = upstream_resp.status_code == 429
+        non_retryable = is_up_429 and _is_non_retryable_429(upstream_resp.content)
         if is_up_429:
             state["upstream_429s"] += 1
+        if non_retryable:
+            state["non_retryable_429s"] += 1
         if state["policy"] == "retry_budget" and budget is not None:
             budget.on_result(upstream_resp.status_code < 400, t_resp)
 
@@ -176,6 +205,11 @@ def create_app(
             for k, v in upstream_resp.headers.items()
             if k.lower() not in ("content-length", "transfer-encoding", "connection")
         }
+        if non_retryable:
+            resp_headers = {
+                k: v for k, v in resp_headers.items() if k.lower() != "x-should-retry"
+            }
+            resp_headers["x-should-retry"] = "false"
         if upstream_resp.status_code == 429 and state["retry_after_jitter_s"] > 0.0:
             ra = _jittered_retry_after(upstream_resp.headers.get("retry-after"))
             if ra is not None:
