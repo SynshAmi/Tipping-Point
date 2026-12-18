@@ -51,6 +51,29 @@ export interface FindingsData {
     cells: PolicyCell[];
     replay: Replay;
   };
+  validation?: {
+    e9: {
+      floor60_2s_tipped: [number, number];
+      floor0_2s_tipped: [number, number];
+      floor0_10s_tipped: [number, number];
+      free_all_tipped: [number, number];
+      sliding60_all_tipped: [number, number];
+      drain_release_25_rescued: [number, number];
+    };
+    e10: { groq_reqs: number; gemini_reqs: number };
+    e11: {
+      openai_documented: Record<string, { completed: number; verdict: string }>;
+      spend_cap_wasted: Record<string, number>;
+    };
+    e12: { hours: number; false_alarms: number };
+    e13: {
+      fixed_all_tipped: [number, number];
+      random_2s_tipped: [number, number];
+      missing_all_tipped: [number, number];
+    };
+    e8_split: { detect_s: number; recover_s: number };
+    bracket_misses: { simple_fp: number; simple_fn: number; fluid_fp: number; fluid_fn: number };
+  };
 }
 
 export async function loadFindings(): Promise<FindingsData> {

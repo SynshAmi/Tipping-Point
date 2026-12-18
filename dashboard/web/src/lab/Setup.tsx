@@ -33,6 +33,26 @@ export function Setup({ dialog, settings, burst, onBurstChange, send }: Props) {
       </header>
 
       <fieldset>
+        <legend>Provider</legend>
+        <label className="option">
+          <select
+            aria-label="Provider"
+            value={settings.provider ?? "openai-documented"}
+            onChange={(e) => send({ type: "set_provider", preset: e.target.value })}
+          >
+            <option value="openai-documented">openai-documented</option>
+            <option value="groq-measured">groq-measured</option>
+            <option value="gemini-measured">gemini-measured</option>
+          </select>
+          <small>
+            {(settings.provider ?? "openai-documented") === "openai-documented"
+              ? "From OpenAI docs, not measured"
+              : "Measured on free tiers, Dec 2026"}
+          </small>
+        </label>
+      </fieldset>
+
+      <fieldset>
         <legend>Sustaining effects</legend>
         {Object.entries(TOGGLES).map(([name, { name: label, note }]) => (
           <label key={name} className="option">

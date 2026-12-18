@@ -14,6 +14,42 @@ LIVE_BURST_DURATION_S = 10.0
 STATUS_WINDOW_S = 30
 COLLAPSED_FRACTION = 0.5
 
+PROVIDER_PRESETS: dict[str, dict[str, Any]] = {
+    "openai-documented": dict(
+        limiter="bucket",
+        bucket_capacity_s=1.0,
+        reject_cost="debit",
+        failed_costs_quota=True,
+        debt_floor_s=-60.0,
+        retry_after_s=5.0,
+    ),
+    "groq-measured": dict(
+        limiter="bucket",
+        bucket_capacity_s=60.0,
+        reject_cost="free",
+        failed_costs_quota=False,
+        debt_floor_s=0.0,
+        retry_after_s=6.0,
+    ),
+    "gemini-measured": dict(
+        limiter="sliding",
+        window_s=60.0,
+        reject_cost="free",
+        failed_costs_quota=False,
+        debt_floor_s=0.0,
+        retry_after_s=0.0,
+    ),
+}
+
+
+def provider_name(cfg: Config) -> str:
+    """Infer the active provider preset name from config fields."""
+    if cfg.limiter == "sliding" and cfg.window_s >= 30.0 and not cfg.failed_costs_quota:
+        return "gemini-measured"
+    if cfg.limiter == "bucket" and cfg.bucket_capacity_s >= 30.0 and not cfg.failed_costs_quota:
+        return "groq-measured"
+    return "openai-documented"
+
 
 def live_config() -> Config:
     """Return the starting config (D29); bursts come only from inject_burst."""
@@ -79,6 +115,7 @@ class LiveRun:
             "rolling_window_s": cfg.rolling_window_s,
             "metastable_timeout_s": cfg.metastable_timeout_s,
             "policy": cfg.policy,
+            "provider": provider_name(cfg),
             "toggles": {name: getattr(cfg, name) for name in TOGGLES},
             "burst_fraction": cfg.burst_capacity_fraction,
             "burst_duration_s": cfg.burst_duration_s,

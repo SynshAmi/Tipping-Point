@@ -174,7 +174,7 @@ export function HowItWorks() {
               >
                 Bronson et al., HotOS ’21
               </a>{" "}
-              — The stable → vulnerable → metastable lifecycle and deadline-abandoned work.
+             , The stable → vulnerable → metastable lifecycle and deadline-abandoned work.
             </li>
             <li>
               <a
@@ -184,7 +184,7 @@ export function HowItWorks() {
               >
                 Huang et al., OSDI ’22
               </a>{" "}
-              — Capacity-drop triggers and workload/capacity amplification taxonomy used in our
+             , Capacity-drop triggers and workload/capacity amplification taxonomy used in our
               effect isolation.
             </li>
             <li>
@@ -195,7 +195,7 @@ export function HowItWorks() {
               >
                 Alvaro / Isaacs et al., HotOS ’25
               </a>{" "}
-              — Combining discrete-event simulation with analytical models to bracket tipping
+             , Combining discrete-event simulation with analytical models to bracket tipping
               thresholds.
             </li>
             <li>
@@ -206,7 +206,7 @@ export function HowItWorks() {
               >
                 “Bursts That Outlast Themselves” (2026)
               </a>{" "}
-              — Metastability at the inference serving layer; we study the client and gateway layer
+             , Metastability at the inference serving layer; we study the client and gateway layer
               instead.
             </li>
             <li>
@@ -217,7 +217,7 @@ export function HowItWorks() {
               >
                 “Retry Amplification in Distributed Systems” (2026)
               </a>{" "}
-              — The retry amplification metric (requests sent ÷ unique requests) and retry
+             , The retry amplification metric (requests sent ÷ unique requests) and retry
               budgeting.
             </li>
           </ul>

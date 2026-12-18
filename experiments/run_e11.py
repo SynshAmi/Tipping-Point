@@ -30,8 +30,6 @@ UTILIZATION = 0.8
 
 PRESET_SETTINGS: dict[str, dict[str, Any]] = {
     "openai-documented": dict(rpm=600, tpm=700_000),
-    # 12x D14 scaling of groq-measured (preserves 60s bucket, reject_cost=free, Retry-After=6s)
-    "groq-measured": dict(rpm=120, tpm=96_000),
 }
 
 SETUPS = ["sdk_default", "sdk_tenacity", "paced_queue", "litellm_router", "gateway"]
@@ -288,8 +286,9 @@ def _summarize_and_plot(rows: list[dict[str, Any]]) -> None:
         for setup in SETUPS:
             sub = [r for r in rows if r["preset"] == preset and r["setup"] == setup]
             recs = [float(r["recovery_time_s"]) for r in sub if r["recovery_time_s"] is not None]
-            verdicts = [r["verdict"] for r in sub]
-            maj_verdict = max(set(verdicts), key=verdicts.count)
+            order = {"HEALTHY": 0, "DEGRADED": 1, "STUCK": 2}
+            verdicts = sorted((r["verdict"] for r in sub), key=lambda v: order.get(v, 1))
+            med_verdict = verdicts[len(verdicts) // 2]
             summary_rows.append(
                 {
                     "preset": preset,
@@ -298,9 +297,9 @@ def _summarize_and_plot(rows: list[dict[str, Any]]) -> None:
                     "med_abandoned_jobs": round(float(np.median([r["abandoned_jobs"] for r in sub])), 1),
                     "med_attempts_per_job": round(float(np.median([r["attempts_per_job"] for r in sub])), 2),
                     "med_attempts_per_call": round(float(np.median([r["attempts_per_call"] for r in sub])), 3),
-                    "med_recovery_s": round(float(np.median(recs)), 1) if recs else None,
+                    "med_recovery_s": round(float(np.median(recs)), 1) if (med_verdict == "HEALTHY" and recs) else None,
                     "med_p95_s": round(float(np.median([r["p95_latency_s"] for r in sub])), 2),
-                    "verdict": maj_verdict,
+                    "verdict": med_verdict,
                 }
             )
     with OUT_SUMMARY.open("w", newline="", encoding="utf-8") as f:
@@ -308,8 +307,8 @@ def _summarize_and_plot(rows: list[dict[str, Any]]) -> None:
         w.writeheader()
         w.writerows(summary_rows)
 
-    fig, axes = plt.subplots(1, 2, figsize=(11, 4.2))
-    for ax, preset in zip(axes, PRESET_SETTINGS):
+    fig, axes = plt.subplots(1, len(PRESET_SETTINGS), figsize=(6.5 * len(PRESET_SETTINGS), 4.2), squeeze=False)
+    for ax, preset in zip(axes[0], PRESET_SETTINGS):
         sub = [r for r in summary_rows if r["preset"] == preset]
         x = np.arange(len(SETUPS))
         vals = [r["med_completed_jobs"] for r in sub]

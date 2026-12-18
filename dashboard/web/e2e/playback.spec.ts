@@ -351,3 +351,28 @@ test.describe("with a broken connection", () => {
     await expect(main(page)).toHaveText("Resume");
   });
 });
+
+test("baseline dashed line stays static across frames", async ({ page }) => {
+  await page.goto("/");
+  await expect(page.locator(".main-button")).toHaveText("Start", { timeout: 30_000 });
+  await page.locator(".main-button").click();
+  await page.waitForTimeout(800);
+  const baselineAttr = () =>
+    page.evaluate(() => {
+      const el = document.querySelector('.hero svg [stroke-dasharray="4 4"]');
+      if (!el) return null;
+      return {
+        x1: el.getAttribute("x1"),
+        x2: el.getAttribute("x2"),
+        y1: el.getAttribute("y1"),
+        y2: el.getAttribute("y2"),
+        d: el.getAttribute("d"),
+        dash: el.getAttribute("stroke-dasharray"),
+      };
+    });
+  const before = await baselineAttr();
+  expect(before).not.toBeNull();
+  await page.waitForTimeout(1200);
+  const after = await baselineAttr();
+  expect(after).toEqual(before);
+});

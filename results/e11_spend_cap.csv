@@ -1,3 +1,3 @@
 setup,completed_jobs,wire_attempts,retries_wasted_on_non_retryable_429s,attempts_per_job,verdict
-sdk_default,45,368,78,4.23,DEGRADED
-gateway,45,279,0,3.207,DEGRADED
+sdk_default,45,366,78,4.207,DEGRADED
+gateway,45,278,0,3.195,DEGRADED

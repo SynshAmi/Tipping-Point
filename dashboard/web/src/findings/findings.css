@@ -293,3 +293,12 @@
     flex-basis: 100%;
   }
 }
+
+.finding-head h2 {
+  overflow-wrap: break-word;
+}
+
+.finding-figure ul {
+  margin: 0;
+  padding-left: 1.25rem;
+}

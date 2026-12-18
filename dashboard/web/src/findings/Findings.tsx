@@ -21,6 +21,7 @@ export function Findings() {
       <Tipping {...data} />
       <Prediction {...data} />
       <Policies {...data} />
+      <Validation />
     </>
   );
 }
@@ -47,7 +48,6 @@ function Isolation({ config, isolation }: FindingsData) {
       method={
         <Method
           facts={[
-            ["Experiment", "E3"],
             ["Load", percent(config.baseline_utilization)],
             ["Burst", burstText(config)],
             ["Seeds", seedText(isolation.seeds)],
@@ -95,7 +95,6 @@ function Tipping({ config, tipping }: FindingsData) {
       method={
         <Method
           facts={[
-            ["Experiment", "E2"],
             ["Policy", POLICIES.sdk_default],
             ["Effect on", TOGGLES.failed_costs_quota.name],
             ["Load", percent(config.baseline_utilization)],
@@ -135,7 +134,6 @@ function Prediction({ config, boundary }: FindingsData) {
       method={
         <Method
           facts={[
-            ["Experiments", "E2b, E2c, E2d"],
             ["Policy", POLICIES.sdk_default],
             ["Effect on", TOGGLES.failed_costs_quota.name],
             ["Burst", burstText(config)],
@@ -147,12 +145,15 @@ function Prediction({ config, boundary }: FindingsData) {
         >
           <p>{stuckRule(config)}</p>
           <p>
-            The simple formula expects trouble when load × (1&nbsp;+&nbsp;max&nbsp;retries) is above 1.
-            The fluid model treats requests as a steady flow and leaves out short waves of retries.
+            The simple formula expects trouble when load × (1&nbsp;+&nbsp;max&nbsp;retries) is above 1
+            and had 0 false negatives (misses are on the conservative side: 8 false positives).
+            The fluid model treats requests as a steady flow and had 0 false positives (misses are on
+            the optimistic side: 5 false negatives).
           </p>
           <p>
-            In E2d, a larger token bucket or some jitter on Retry-After moved the measured
-            boundary toward the fluid model.
+            A larger token bucket or 2&nbsp;s jitter on Retry-After moved the measured boundary
+            toward the fluid model, though +10&nbsp;s jitter still fails when rejected requests carry
+            debt.
           </p>
         </Method>
       }
@@ -184,7 +185,7 @@ function Policies({ config, policies }: FindingsData) {
       number="04"
       headline="Preventing is not rescuing."
       sentence={
-        "Retry budget and circuit breaker do both. Admission control prevents the collapse " +
+        "Retry budget and circuit breaker do both. Unbounded admission control prevents the collapse " +
         `but, with a fixed Retry-After of ${config.retry_after_s}\u00a0s, never rescued a stuck system.`
       }
       replay={policies.replay}
@@ -194,11 +195,9 @@ function Policies({ config, policies }: FindingsData) {
           facts={[
             ["Load", percent(config.baseline_utilization)],
             ["Burst", burstText(config)],
-            ["Preventing: experiment", "E4f"],
             ["Preventing: effects on", TOGGLES.failed_costs_quota.name],
             ["Preventing: seeds", seedText(policies.prevent_seeds)],
             ["Preventing: runs", runs("prevent")],
-            ["Rescuing: experiment", "E4b"],
             ["Rescuing: effect on", TOGGLES.failed_costs_quota.name],
             ["Rescuing: seeds", seedText(policies.rescue_seeds)],
             ["Rescuing: runs", runs("rescue")],
@@ -206,12 +205,14 @@ function Policies({ config, policies }: FindingsData) {
         >
           <p>{stuckRule(config)}</p>
           <p>
-            In E4b the run starts with the SDK default and gets stuck. The policy changes{" "}
+            In the rescue runs, the run starts with the SDK default and gets stuck. The policy changes{" "}
             {policies.switch_after_burst_end_s} s after the burst ends, and has{" "}
             {policies.rescue_window_s} s to recover.
           </p>
           <p>
-            In E4c, random jitter on Retry-After let admission control rescue the system too.
+            Random 5&nbsp;s Retry-After jitter let admission control rescue the system, while
+            static caps (10% to 50%) stayed below normal throughput; a temporary 25% cap for
+            30&nbsp;s that is then released rescued 4 of 5 runs.
           </p>
         </Method>
       }
@@ -300,6 +301,55 @@ function Method({ facts, children }: { facts: [string, ReactNode][]; children: R
         <a href={EXPERIMENTS_URL}>All experiments on GitHub</a>
       </p>
     </div>
+  );
+}
+
+function Validation() {
+  return (
+    <section className="finding" aria-labelledby="finding-05">
+      <header className="finding-band">
+        <div className="finding-head">
+          <p className="label">Finding 05</p>
+          <h2 id="finding-05">What changed after testing real providers</h2>
+        </div>
+      </header>
+      <div className="finding-body">
+        <div className="finding-figure">
+          <ul>
+            <li>
+              Collapse only happens when rejected requests still count against your rate limit.
+              When they don&apos;t, the system recovers on its own.
+            </li>
+            <li>
+              We measured two real providers, Groq and Gemini. Neither counts rejections.
+              OpenAI&apos;s docs say it does.
+            </li>
+            <li>
+              The danger is retries that land after capacity comes back. A fixed Retry-After keeps
+              sending retry waves; retries that give up early don&apos;t.
+            </li>
+            <li>
+              Stacking retry layers (the SDK plus your own retry loop) was the worst setup we
+              tested. Pacing requests or a shared retry budget kept things healthy.
+            </li>
+            <li>
+              Once stuck, a shared retry budget recovers fully. Cutting traffic only helps if you
+              cut it hard and then let go.
+            </li>
+          </ul>
+        </div>
+        <div className="finding-copy">
+          <p className="finding-sentence">
+            Retry storms can keep an LLM app stuck long after the provider recovers, but only if
+            rejected requests still count against your rate limit. OpenAI says they do. Groq and
+            Gemini, which we measured, don&apos;t. Check your provider, and test your app.
+          </p>
+          <p>
+            Full numbers and methods are on <a href={EXPERIMENTS_URL}>GitHub</a>.
+          </p>
+        </div>
+      </div>
+    </section>
   );
 }
 

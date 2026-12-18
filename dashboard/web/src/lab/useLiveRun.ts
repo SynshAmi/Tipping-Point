@@ -14,6 +14,7 @@ export interface Settings {
   rolling_window_s: number;
   metastable_timeout_s: number;
   policy: string;
+  provider?: string;
   toggles: Record<string, boolean>;
   burst_fraction: number;
   burst_duration_s: number;
@@ -66,6 +67,7 @@ export type ServerMessage = { mode: Mode; t: number } & (
 type Command =
   | { type: "inject_burst"; fraction: number; duration: number }
   | { type: "set_policy"; name: string }
+  | { type: "set_provider"; preset: string }
   | { type: "set_toggle"; name: string; value: boolean }
   | { type: "set_speed"; speed: Speed }
   | { type: "play" }

@@ -1,128 +1,203 @@
 import { useState } from "react";
-import { useLoaderData } from "react-router";
 import "../how-it-works/how-it-works.css";
 import "./cli.css";
 
-interface CliExampleData {
-  setup_yaml: string;
-  markdown: string;
-}
+const INSTALL_CMD =
+  "git clone https://github.com/SynshAmi/Tipping-Point && cd Tipping-Point && pip install -e .";
 
-export async function loadCliExample(): Promise<CliExampleData> {
-  const res = await fetch("/static/cli-example.json");
-  if (!res.ok) throw new Error(`/static/cli-example.json: ${res.status}`);
-  return res.json();
-}
-
-const INSTALL_CMD = "pip install -e .";
-const RUN_CMD = "python -m tippingpoint.analyze examples/default_setup.yaml --out report.md";
-
-const SETUP_FIELDS: [string, string][] = [
-  ["rpm_limit", "Provider request-per-minute limit (6,000 RPM = 100 req/s)."],
-  ["tpm_limit", "Provider token-per-minute limit (7,000,000 TPM)."],
-  ["utilization", "Baseline load as a fraction of capacity (0.8 = 80%)."],
-  ["calls_per_task", "Sequential LLM calls made by each agent task (5)."],
-  ["base_context_tokens", "Prompt size on the first call of a task (500 tokens)."],
-  ["context_tokens_per_step", "Tokens added to the prompt on each subsequent call (300)."],
-  ["policy", "Retry policy to test against the burst grid (sdk_default)."],
-  ["max_retries", "Maximum retries per call allowed by the policy (2)."],
-  ["retry_after_s", "Server Retry-After delay in seconds on a 429 response (5.0)."],
-  ["failed_costs_quota", "Whether rejected 429 requests still consume quota (true, matching OpenAI)."],
+const ENV_CMDS = [
+  "export GROQ_API_KEY=your-key   # macOS / Linux",
+  "set GROQ_API_KEY=your-key      # Windows",
 ];
 
-const REPORT_GUIDE: [string, string][] = [
-  ["1. Tipping point", "Shortest burst duration at each capacity drop where at least 2 of 3 seeds stayed stuck."],
-  ["2. Model bracket", "Verdicts from the simple utilization formula and the analytical fluid model, plus whether they agree."],
-  ["3. Recommendation", "How retry_budget performed on the exact same 25-cell burst grid."],
-  ["4. Validation note & limitations", "Real-HTTP validation summary (E5, E7b/E7c) and modeling assumptions."],
+const PROBE_CMD =
+  "tippingpoint probe \\\n  --base-url https://api.groq.com/openai/v1 \\\n  --model qwen/qwen3.8-27b \\\n  --key-env GROQ_API_KEY \\\n  --out results/probe.csv";
+
+const PROBE_OUTPUT = `P1: {'n_sent': 6, 'reqs_before_429': 1, 'first_429_at_s': 0.84, 'n_429': 3}
+P2: {'idle_times_s': [1.03], 'hammer_times_s': [1.02], 'hammer_200s': [2]} total_reqs: 16
+Inferred closest E9 mode: bucket_free`;
+
+const CHAOS_CMD =
+  "tippingpoint chaos \\\n  --mode openai-documented \\\n  --rpm 600 --port 8080 \\\n  --fault burst --at 60 --duration 10 --depth 0.1";
+
+const CHAOS_CLIENT = 'OpenAI(base_url="http://localhost:8080/v1", api_key="test")';
+
+const REPORT_CMD = "curl localhost:8080/report";
+const EXAMPLE_REPORT = `{
+  "elapsed_s": 180.0,
+  "wire_attempts": 1344,
+  "successes": 1222,
+  "attempts_per_success": 1.1,
+  "x_stainless_retry_count": { "0": 1180, "1": 140, "2": 24 },
+  "retries_wasted_on_non_retryable_429s": 0,
+  "baseline_goodput_rps": 8.0,
+  "after_fault_goodput_rps": 7.9,
+  "time_to_recover_s": 12.0,
+  "verdict": "HEALTHY"
+}`;
+
+const GATEWAY_CMDS = [
+  "set GATEWAY_UPSTREAM_URL=http://127.0.0.1:8080",
+  "python -m uvicorn gateway.app:app --port 8002 --workers 1",
 ];
 
-export function Cli() {
-  const { setup_yaml, markdown } = useLoaderData() as CliExampleData;
+const GATEWAY_CLIENT = 'OpenAI(base_url="http://127.0.0.1:8002/v1", api_key="your-key")';
+const GATEWAY_CHECK = "curl localhost:8002/admin/stats";
 
-  return (
-    <>
-      <title>CLI · Tipping point</title>
-      <header className="hiw-band">
-        <h1>CLI</h1>
-      </header>
-
-      <article className="hiw-body">
-        <section aria-labelledby="sec-what">
-          <h2 id="sec-what">What it does</h2>
-          <p>
-            <code>tippingpoint.analyze</code> takes a YAML description of your workload and provider
-            limits and sweeps a 25-cell burst grid in parallel. It reports where your current retry
-            policy tips into metastable failure and whether <code>retry_budget</code> prevents it.
-          </p>
-        </section>
-
-        <section aria-labelledby="sec-install">
-          <h2 id="sec-install">Install and run</h2>
-          <CommandBlock label="Install package" command={INSTALL_CMD} />
-          <CommandBlock label="Run analysis" command={RUN_CMD} />
-        </section>
-
-        <section aria-labelledby="sec-setup">
-          <h2 id="sec-setup">The setup file</h2>
-          <pre className="cli-code">
-            <code>{setup_yaml.trimEnd()}</code>
-          </pre>
-          <dl className="hiw-list cli-fields">
-            {SETUP_FIELDS.map(([field, desc]) => (
-              <div key={field}>
-                <dt>
-                  <code>{field}</code>
-                </dt>
-                <dd>{desc}</dd>
-              </div>
-            ))}
-          </dl>
-        </section>
-
-        <section aria-labelledby="sec-report">
-          <h2 id="sec-report">Example report</h2>
-          <dl className="hiw-list cli-guide">
-            {REPORT_GUIDE.map(([part, desc]) => (
-              <div key={part}>
-                <dt>{part}</dt>
-                <dd>{desc}</dd>
-              </div>
-            ))}
-          </dl>
-          <pre className="cli-report" aria-label="Generated CLI report">
-            <code>{markdown.trimEnd()}</code>
-          </pre>
-        </section>
-      </article>
-    </>
-  );
-}
-
-function CommandBlock({ label, command }: { label: string; command: string }) {
+function TerminalBlock({
+  commands,
+  output,
+  label,
+}: {
+  commands: string[];
+  output?: string;
+  label?: string;
+}) {
   const [copied, setCopied] = useState(false);
+  const copyText = commands.join("\n");
 
-  async function handleCopy() {
-    try {
-      await navigator.clipboard.writeText(command);
+  function handleCopy() {
+    navigator.clipboard?.writeText(copyText).then(() => {
       setCopied(true);
-      setTimeout(() => setCopied(false), 1500);
-    } catch {
-      setCopied(false);
-    }
+      window.setTimeout(() => setCopied(false), 1500);
+    });
   }
 
   return (
-    <div className="cli-cmd">
-      <div className="cli-cmd-head">
-        <span>{label}</span>
+    <div className="cli-term">
+      <div className="cli-term-bar">
+        <span>terminal</span>
         <button type="button" className="cli-copy" onClick={handleCopy}>
           {copied ? "Copied" : "Copy"}
         </button>
       </div>
-      <pre className="cli-code">
-        <code>{command}</code>
+      <pre className="cli-term-body" aria-label={label}>
+        <code>
+          {commands.map((cmd, i) => (
+            <span key={i}>
+              <span className="cli-prompt" aria-hidden="true">
+                {"$ "}
+              </span>
+              {cmd}
+              {"\n"}
+            </span>
+          ))}
+          {output && <span className="cli-output">{output}</span>}
+        </code>
       </pre>
     </div>
+  );
+}
+
+export function Cli() {
+  return (
+    <>
+      <title>Use it · Tipping point</title>
+      <header className="hiw-band">
+        <h1>Use it</h1>
+      </header>
+
+      <article className="hiw-body">
+        <section aria-labelledby="sec-probe">
+          <h2 id="sec-probe">tippingpoint probe</h2>
+          <p>
+            Find out how your provider&apos;s rate limit really works: how long its window is,
+            whether rejected requests count against your limit, and what retry headers it sends.
+          </p>
+          <ol className="cli-steps">
+            <li>
+              <strong>Install.</strong> Clone the repository and install the package locally.
+              <TerminalBlock commands={[INSTALL_CMD]} />
+            </li>
+            <li>
+              <strong>Set your API key.</strong> Export it as an environment variable before running
+              the probe.
+              <TerminalBlock commands={ENV_CMDS} />
+            </li>
+            <li>
+              <strong>Run the probe.</strong> Point it at your provider&apos;s base URL and model.
+              <TerminalBlock commands={[PROBE_CMD]} />
+            </li>
+            <li>
+              <strong>Read the result.</strong> The summary shows how many requests succeeded before
+              throttling, whether hammering delayed recovery, and the closest limiter mode.
+              <TerminalBlock commands={[]} output={PROBE_OUTPUT} label="Example probe output" />
+            </li>
+          </ol>
+        </section>
+
+        <section aria-labelledby="sec-chaos">
+          <h2 id="sec-chaos">tippingpoint chaos</h2>
+          <p>
+            Run a fake LLM provider on your machine, point your real app at it, and hit it with a
+            rate-limit burst. You get a verdict: did your app recover, how many retries it wasted,
+            and how long it took.
+          </p>
+          <ol className="cli-steps">
+            <li>
+              <strong>Install.</strong> Clone and install if you haven&apos;t already.
+              <TerminalBlock commands={[INSTALL_CMD]} />
+            </li>
+            <li>
+              <strong>Start the fake provider.</strong> Pick a provider preset and a fault schedule.
+              Other presets: groq-measured, gemini-measured. Other faults: spend-cap,
+              missing-retry-after.
+              <TerminalBlock commands={[CHAOS_CMD]} />
+            </li>
+            <li>
+              <strong>Point your app at it.</strong> Change your OpenAI client base URL to the local
+              proxy.
+              <TerminalBlock commands={[CHAOS_CLIENT]} />
+            </li>
+            <li>
+              <strong>Run your app as usual.</strong> The burst hits 60 s in.
+            </li>
+            <li>
+              <strong>Get the verdict.</strong> Fetch the report endpoint (or stop the process) to
+              see attempts, wasted retries, recovery time, and status.
+              <TerminalBlock
+                commands={[REPORT_CMD]}
+                output={EXAMPLE_REPORT}
+                label="Example chaos report"
+              />
+            </li>
+          </ol>
+        </section>
+
+        <section aria-labelledby="sec-gateway">
+          <h2 id="sec-gateway">Gateway</h2>
+          <p>
+            A small proxy between your app and your provider. It keeps retries to a fixed share of
+            traffic and stops retrying errors that can never succeed, like an empty account. Your app
+            only changes its base URL.
+          </p>
+          <ol className="cli-steps">
+            <li>
+              <strong>Start the gateway.</strong> Set your upstream URL and launch the proxy.
+              <TerminalBlock commands={GATEWAY_CMDS} />
+            </li>
+            <li>
+              <strong>Point your app at http://127.0.0.1:8002/v1.</strong> No other code changes are
+              needed.
+              <TerminalBlock commands={[GATEWAY_CLIENT]} />
+            </li>
+            <li>
+              <strong>Check it&apos;s working.</strong> Query the stats endpoint for forwarded
+              requests, shed retries, and upstream rejections.
+              <TerminalBlock commands={[GATEWAY_CHECK]} />
+            </li>
+          </ol>
+        </section>
+
+        <section className="cli-legacy" aria-labelledby="sec-legacy">
+          <p id="sec-legacy" className="cli-legacy-label">
+            Simulation sweep CLI (legacy):
+          </p>
+          <pre className="cli-legacy-code">
+            <code>python -m tippingpoint.analyze examples/default_setup.yaml --out report.md</code>
+          </pre>
+        </section>
+      </article>
+    </>
   );
 }

@@ -4,7 +4,7 @@ import { createBrowserRouter, RouterProvider } from "react-router";
 import { App } from "./App";
 import { EmptyPage } from "./EmptyPage";
 import { loadFindings } from "./findings/data";
-import { Cli, loadCliExample } from "./cli/Cli";
+import { Cli } from "./cli/Cli";
 import { Findings, FindingsError } from "./findings/Findings";
 import { HowItWorks } from "./how-it-works/HowItWorks";
 import { Lab } from "./lab/Lab";
@@ -29,10 +29,14 @@ const router = createBrowserRouter([
       },
       { path: "how-it-works", element: <HowItWorks /> },
       {
+        path: "use-it",
+        element: <Cli />,
+        hydrateFallbackElement: <EmptyPage title="Use it" />,
+      },
+      {
         path: "cli",
         element: <Cli />,
-        loader: loadCliExample,
-        hydrateFallbackElement: <EmptyPage title="CLI" />,
+        hydrateFallbackElement: <EmptyPage title="Use it" />,
       },
       { path: "*", element: <EmptyPage title="Page not found" /> },
     ],

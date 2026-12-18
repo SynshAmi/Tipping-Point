@@ -1,51 +1,110 @@
-.cli-cmd + .cli-cmd {
-  margin-top: calc(var(--space) * 2.5);
+.hiw-body {
+  box-sizing: border-box;
+  width: 100%;
 }
 
-.cli-cmd-head {
+.hiw-body > section {
+  min-width: 0;
+  max-width: 100%;
+  overflow-x: hidden;
+}
+
+.cli-steps {
+  min-width: 0;
+  max-width: 100%;
+  margin: calc(var(--space) * 2) 0 0;
+  padding-left: calc(var(--space) * 2.5);
+  display: grid;
+  gap: calc(var(--space) * 2);
+}
+
+.cli-steps > li {
+  min-width: 0;
+  max-width: 100%;
+}
+
+.cli-steps > li > .cli-term {
+  margin-top: var(--space);
+}
+
+.cli-term {
+  margin: 0;
+  min-width: 0;
+  max-width: 100%;
+  border: 1px solid var(--rule);
+  background: #0c1b48;
+  color: #cfe3f7;
+}
+
+.cli-term-bar {
   display: flex;
   align-items: center;
   justify-content: space-between;
-  margin-bottom: var(--space);
-  color: var(--ink-muted);
-  font-size: var(--text-small);
-  font-weight: 600;
+  padding: calc(var(--space) * 0.75) calc(var(--space) * 1.5);
+  border-bottom: 1px solid rgb(207 227 247 / 18%);
+  font-size: 12px;
+  color: #8db3de;
 }
 
 .cli-copy {
-  min-height: 32px;
-  padding: 0 calc(var(--space) * 1.5);
-  border: 1px solid var(--ink);
-  background: var(--panel);
-  color: var(--ink);
-  font-size: var(--text-small);
+  padding: 2px 10px;
+  border: 1px solid rgb(207 227 247 / 35%);
+  background: transparent;
+  color: #cfe3f7;
+  font-size: 12px;
   font-weight: 600;
   cursor: pointer;
 }
 
 .cli-copy:hover {
-  background: var(--strong);
-  color: var(--on-strong);
+  background: #62a7ea;
+  border-color: #62a7ea;
+  color: #0c1b48;
 }
 
-.cli-code,
-.cli-report {
+.cli-term-body {
   margin: 0;
-  padding: calc(var(--space) * 2);
-  border: 1px solid var(--rule);
-  background: var(--panel);
+  padding: calc(var(--space) * 1.5) calc(var(--space) * 2);
   overflow-x: auto;
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
   font-size: 13px;
-  line-height: 1.5;
+  line-height: 1.55;
   white-space: pre-wrap;
   overflow-wrap: anywhere;
 }
 
-.cli-fields,
-.cli-guide {
-  margin-top: calc(var(--space) * 3);
+.cli-prompt {
+  color: var(--accent);
+  user-select: none;
 }
 
-.cli-report {
-  margin-top: calc(var(--space) * 3);
+.cli-output {
+  display: block;
+  color: #8db3de;
+}
+
+.cli-legacy {
+  min-width: 0;
+  max-width: 100%;
+  margin-top: calc(var(--space) * 6);
+  color: var(--ink-muted);
+  font-size: var(--text-small);
+}
+
+.cli-legacy-label {
+  margin: 0 0 var(--space);
+}
+
+.cli-legacy-code {
+  box-sizing: border-box;
+  width: 100%;
+  margin: 0;
+  padding: calc(var(--space) * 1.25) calc(var(--space) * 1.5);
+  border: 1px solid var(--rule);
+  background: var(--panel);
+  font-family: ui-monospace, SFMono-Regular, Menlo, Consolas, monospace;
+  font-size: 13px;
+  white-space: pre;
+  overflow-x: auto;
+  max-width: 100%;
 }

@@ -372,26 +372,21 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 ### E11 — Client comparison on the `tippingpoint chaos` proxy
 - Date: 2026-12-18
 - Status: logged
-- Question: Under identical workloads against `tippingpoint chaos` (`openai-documented` and `groq-measured`), how do 5 client setups (`sdk_default`, `sdk_tenacity`, `paced_queue`, `litellm_router`, `gateway`) compare?
-- Config + seed: `experiments/run_e11.py`, `180 s` runs, `5` calls/job, `80%` utilization, burst `0.1` capacity at `t=60 s` for `10 s`, seeds `1..3`. `openai-documented` at `600 RPM` / `700k TPM`; `groq-measured` scaled `12x` (`120 RPM` / `96k TPM`, preserving `60 s` bucket, `reject_cost="free"`, `Retry-After: 6 s`). Stage E extra run: `spend-cap` (`insufficient_quota`) fault at `t=20 s` for `30 s` (`60 s` run, seed `1`).
-- Result (`results/e11_summary.csv`, medians over 3 seeds):
+- Question: Under identical workloads against `tippingpoint chaos` (`openai-documented`), how do 5 client setups (`sdk_default`, `sdk_tenacity`, `paced_queue`, `litellm_router`, `gateway`) compare?
+- Config + seed: `experiments/run_e11.py`, `180 s` runs, **1 job = 5 sequential LLM calls with a 60 s job deadline**, `80%` utilization, burst `0.1` capacity at `t=60 s` for `10 s`, seeds `1..3`. `openai-documented` at `600 RPM` / `700k TPM`. (`groq-measured` dropped: a `60 s` bucket at `80%` load holds `60 s` of capacity, so a `10–30 s` burst produces `0` `429`s; draining it requires a `>75 s` total blackout.) Stage E extra run: `spend-cap` (`insufficient_quota`) fault at `t=20 s` for `30 s` (`60 s` run, seed `1`).
+- Result (`results/e11_summary.csv`, medians over 3 seeds; recovery reported only when sustained `>= 0.9` at end):
 
-| Preset | Setup | Completed jobs | Attempts/job | Recovery (s) | p95 (s) | Verdict |
-|---|---|---|---|---|---|---|
-| `openai-documented` | `sdk_default` | 178 | 5.36 | 18.0 | 20.58 | DEGRADED |
-| `openai-documented` | `sdk_tenacity` | 79 | 8.08 | — | 10.44 | STUCK |
-| `openai-documented` | `paced_queue` | 250 | 4.55 | 21.0 | 13.66 | HEALTHY |
-| `openai-documented` | `litellm_router` | 189 | 5.38 | 18.0 | 19.64 | DEGRADED |
-| `openai-documented` | `gateway` | 226 | 4.65 | 12.0 | 5.41 | HEALTHY |
-| `groq-measured` | `sdk_default` | 56 | 5.00 | 18.0 | 0.34 | DEGRADED |
-| `groq-measured` | `sdk_tenacity` | 56 | 5.00 | 18.0 | 0.35 | DEGRADED |
-| `groq-measured` | `paced_queue` | 55 | 4.81 | 10.0 | 30.94 | HEALTHY |
-| `groq-measured` | `litellm_router` | 56 | 5.00 | 18.0 | 0.36 | DEGRADED |
-| `groq-measured` | `gateway` | 56 | 5.00 | 18.0 | 0.35 | DEGRADED |
+| Preset | Setup | Completed | Abandoned | Att/job | Att/call | Recovery (s) | p95 (s) | Verdict |
+|---|---|---|---|---|---|---|---|---|
+| `openai-documented` | `sdk_default` | 189 | 100 | 5.36 | 1.459 | — | 20.56 | DEGRADED |
+| `openai-documented` | `sdk_tenacity` | 79 | 212 | 8.12 | 5.767 | — | 11.50 | STUCK |
+| `openai-documented` | `paced_queue` | 245 | 44 | 4.57 | 1.016 | 21.0 | 13.40 | HEALTHY |
+| `openai-documented` | `litellm_router` | 195 | 96 | 5.22 | 1.434 | — | 17.40 | DEGRADED |
+| `openai-documented` | `gateway` | 223 | 62 | 4.66 | 1.100 | 13.0 | 5.39 | HEALTHY |
 
 - Stage E (`spend-cap` fault, `results/e11_spend_cap.csv`): `sdk_default` sent `368` wire attempts (`78` retries wasted on non-retryable `429`s, `4.23` attempts/job); `gateway` sent `277` wire attempts (`0` retries wasted, `3.18` attempts/job).
 - Plot: `results/e11.png`
-- Conclusion: On `openai-documented`, stacking `tenacity` on top of SDK retries collapses throughput (`79` jobs, `STUCK`), while `gateway` (`12 s` recovery, `5.41 s` p95) and `paced_queue` (`250` jobs) stay `HEALTHY`; `gateway` also eliminates all wasted retries on non-retryable `429`s (`78 -> 0`). On `groq-measured` (`bucket_free`), all setups complete `55–56` jobs.
+- Conclusion: On `openai-documented`, stacking `tenacity` collapses throughput (`79` jobs, `5.767` att/call, `STUCK`), while `gateway` (`13 s` recovery, `5.39 s` p95) and `paced_queue` (`245` jobs) stay `HEALTHY`; `gateway` also eliminates all wasted retries on non-retryable `429`s (`78 -> 0`).
 
 ### E12 — Detector false alarms across 12 virtual hours
 - Date: 2026-12-18
@@ -421,5 +416,5 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | `random_1_10s` (`U[1, 10) s`) | 0/5 | 5/5 | 5/5 |
 | `missing` (exp backoff `0.5, 1.0 s`) | 0/5 | 0/5 | 0/5 |
 
-- Conclusion: Random `1–10 s` `Retry-After` prevents the `2 s` tip (`0/5`) by breaking synchronized `5 s` waves, but `10 s` and `30 s` bursts still tip `5/5`. Missing `Retry-After` (`0/5` across all durations) avoids `5 s` periodic waves and completes/exhausts retries before a sustained backlog forms.
+- Conclusion: Retries that land after capacity returns are what tip the system; the SDK's short `0.5 s + 1.0 s` backoff gives up during the burst, losing those calls (`820` failed tasks) but leaving the system healthy (`0/5` tipped). Random `1–10 s` `Retry-After` prevents the `2 s` tip (`0/5`), but `10 s` and `30 s` bursts still tip `5/5`.
 - Sanity check (`30 s` burst, `seed=1`): `missing` is not an artifact—it executes `1,682` retries (`amp=1.038`, `comp=8,711`, `rec=35.0 s`) vs `fixed_5s` (`26,827` retries, `amp=1.956`, `comp=2,400`, `rec=None`). In 5 s bins after `burst_end=150 s` (`[150..180 s]`), `missing` sends `[230, 247, 239, 214, 280, 462]` with rejections `[233, 243, 240, 213, 107, 0]` (its `0.5 s + 1.0 s` backoff exhausts retries *inside* the burst so post-burst load stays ~80 req/s and drains the debt by `t=175 s`), whereas `fixed_5s` carries `5 s` retry waves past `burst_end` (`sent=[236, 228, 240, 263, 446, 563]`, `rej=[237, 228, 241, 161, 224, 314]`).
