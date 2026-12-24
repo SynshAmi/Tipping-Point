@@ -3,17 +3,19 @@
 // Needs a production preview that is already open:
 //   npm --prefix dashboard/web run build ; npx --prefix dashboard/web vite preview
 // Then, from dashboard/web:
-//   node scripts/demo-video.mjs              capture stills, then encode
-//   node scripts/demo-video.mjs --no-encode  capture stills only, to check them
-//   node scripts/demo-video.mjs --encode     encode the stills already captured
+//   node scripts/demo-video.mjs              capture, build the frames, then encode
+//   node scripts/demo-video.mjs --no-encode  capture and build the frames only, to check them
+//   node scripts/demo-video.mjs --encode     encode the frames already built
 // FFMPEG=path/to/ffmpeg if ffmpeg is not on PATH; BASE_URL to use another server.
 //
 // The Lab runs in paused step mode: one screenshot per simulated second (or a few,
 // once nothing new happens), each one repeated so every scene lasts its target
-// length. Page scrolls take one screenshot per frame. Nothing in the site changes: captions are added to the page from here.
+// length. Page scrolls take one screenshot per frame. Nothing in the site changes.
+// Each caption is drawn on the page once and saved on its own, then laid over its
+// scene by ffmpeg, so it can fade in and out at the cuts while the page stays still.
 
 import { execFileSync } from "node:child_process";
-import { copyFileSync, mkdirSync, readdirSync, rmSync } from "node:fs";
+import { copyFileSync, existsSync, mkdirSync, readdirSync, rmSync } from "node:fs";
 import { join } from "node:path";
 import { chromium } from "@playwright/test";
 
@@ -21,6 +23,8 @@ const BASE_URL = process.env.BASE_URL ?? "http://localhost:4173";
 const FFMPEG = process.env.FFMPEG ?? "ffmpeg";
 const OUT = "demo-out";
 const STILLS = join(OUT, "stills");
+const CAPTIONS = join(OUT, "captions");
+const RAW = join(OUT, "raw");
 const FRAMES = join(OUT, "frames");
 const VIDEO = join(OUT, "tipping-point-demo.mp4");
 const FPS = 30;
@@ -31,6 +35,9 @@ const THEME = "dark";
 const SITE = "tipping-point-metastable.pages.dev";
 /** No run in this video needs more simulated seconds than this per scene. */
 const MAX_STEPS = 600;
+/** One caption box for every scene: top centre, over the header, clear of the page below it. */
+const CAPTION = { top: 6, width: 880, height: 52 };
+const FADE = 0.3;
 
 /** Seconds of video per scene. */
 const LENGTHS = { hero: 2, stuck: 10, budget: 7, groq: 8, findings: 6, "use-it": 6, end: 3 };
@@ -39,12 +46,16 @@ const LENGTHS = { hero: 2, stuck: 10, budget: 7, groq: 8, findings: 6, "use-it":
 const scenes = [];
 
 const args = process.argv.slice(2);
-if (!args.includes("--encode")) await capture();
+if (!args.includes("--encode")) {
+  await capture();
+  buildFrames();
+}
 if (!args.includes("--no-encode")) encode();
 
 async function capture() {
   rmSync(OUT, { recursive: true, force: true });
   mkdirSync(STILLS, { recursive: true });
+  mkdirSync(CAPTIONS, { recursive: true });
 
   const browser = await chromium.launch();
   const page = await browser.newPage({
@@ -81,7 +92,7 @@ async function capture() {
     });
 
     await setUpLab(page, "groq-measured");
-    await scene(page, "groq", "on groq, rejected requests dont count. it dips, then recovers on its own", async (shot) => {
+    await scene(page, "groq", "on groq, rejected requests dont count. it recovers on its own", async (shot) => {
       await enterStepMode(page);
       await steps(page, shot, 10);
       await page.locator("button.inject").click();
@@ -95,19 +106,12 @@ async function capture() {
     });
 
     await page.goto(`${BASE_URL}/use-it`);
-    // The terminals fill the column, so the page stops with the caption in a gap
-    // between two of them, and moves on without it.
-    const useIt = "test your own provider and app";
-    await scene(page, "use-it", useIt, async (shot) => {
-      const steps = page.locator(".cli-steps");
-      const probe = await captionUnder(page, steps.nth(0).locator(".cli-term").last());
-      const chaos = await captionUnder(page, steps.nth(1).locator(".cli-term").last());
-      await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), probe);
-      await shot(2.5 * FPS);
-      await setCaption(page, null);
-      await scroll(page, shot, probe, chaos, 1.5);
-      await setCaption(page, useIt);
-      await shot(2 * FPS);
+    await scene(page, "use-it", "test your own provider and app", async (shot) => {
+      // A steady scroll from the top until the last chaos terminal is in view.
+      await page.evaluate(() => document.fonts.ready);
+      const last = page.locator(".cli-steps").nth(1).locator(".cli-term").last();
+      const to = await last.evaluate((el) => el.getBoundingClientRect().bottom + window.scrollY + 40 - window.innerHeight);
+      await scroll(page, shot, 0, to, LENGTHS["use-it"], false);
     });
 
     await scene(page, "end", null, async (shot) => {
@@ -150,7 +154,7 @@ async function enterStepMode(page) {
 /** Runs one scene; `shot(n)` records the page as it is now, for n frames' worth of stills. */
 async function scene(page, name, caption, body) {
   const stills = [];
-  await setCaption(page, caption);
+  if (caption) await saveCaption(page, name, caption);
   await body(async (times = 1) => {
     const file = join(STILLS, `${name}-${String(stills.length).padStart(4, "0")}.png`);
     await page.screenshot({ path: file });
@@ -207,49 +211,47 @@ async function scrollTo(page, shot, selector, at, seconds) {
   await scroll(page, shot, 0, target, seconds);
 }
 
-/** Scrolls from one position to another, eased, one still per frame. */
-async function scroll(page, shot, from, to, seconds) {
+/** Scrolls from one position to another, one still per frame: eased, or at a steady speed. */
+async function scroll(page, shot, from, to, seconds, eased = true) {
   const frames = seconds * FPS;
   for (let i = 0; i < frames; i++) {
     const t = i / (frames - 1);
-    const eased = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
-    await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), from + (to - from) * eased);
+    const share = eased ? (t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2) : t;
+    await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), from + (to - from) * share);
     await shot();
   }
 }
 
-/** The scroll position that puts the (visible) caption just under the element. */
-async function captionUnder(page, element) {
-  await page.evaluate(() => document.fonts.ready);
-  const captionTop = await page.locator("#demo-caption").evaluate((bar) => bar.getBoundingClientRect().top);
-  const bottom = await element.evaluate((el) => el.getBoundingClientRect().bottom + window.scrollY);
-  return bottom + 16 - captionTop;
-}
-
-/** A bar at the bottom centre, in the site's fonts and colours; null hides it. */
-async function setCaption(page, text) {
-  await page.evaluate((text) => {
-    let bar = document.getElementById("demo-caption");
-    if (!bar) {
-      bar = document.createElement("div");
+/** Draws the caption bar in the site's fonts and colours, saves it as captions/<scene>.png, and removes it. */
+async function saveCaption(page, name, text) {
+  const bar = await page.evaluate(
+    ({ text, box }) => {
+      const bar = document.createElement("div");
       bar.id = "demo-caption";
+      bar.textContent = text;
       Object.assign(bar.style, {
         position: "fixed",
+        top: `${box.top}px`,
         left: "50%",
-        bottom: "56px",
+        width: `${box.width}px`,
+        height: `${box.height}px`,
         transform: "translateX(-50%)",
         zIndex: "1000",
-        padding: "14px 28px",
         background: "var(--accent)",
         color: "var(--on-accent)",
-        font: "600 34px/1.2 var(--font-body)",
+        font: `600 28px/${box.height}px var(--font-body)`,
+        textAlign: "center",
         whiteSpace: "nowrap",
+        overflow: "hidden",
       });
       document.body.append(bar);
-    }
-    bar.textContent = text ?? "";
-    bar.style.display = text ? "block" : "none";
-  }, text);
+      return document.fonts.ready.then(() => ({ fits: bar.scrollWidth <= bar.clientWidth }));
+    },
+    { text, box: CAPTION },
+  );
+  if (!bar.fits) throw new Error(`Caption too long for ${CAPTION.width}px: ${text}`);
+  await page.locator("#demo-caption").screenshot({ path: join(CAPTIONS, `${name}.png`) });
+  await page.evaluate(() => document.getElementById("demo-caption").remove());
 }
 
 /** The site's own header brand (logo and wordmark), scaled up, with the address below. */
@@ -282,19 +284,52 @@ async function endCard(page) {
   await page.evaluate(() => document.fonts.ready);
 }
 
-/** Repeats each still for its share of the scene, then encodes once. */
-function encode() {
-  if (scenes.length === 0) loadScenes();
-  rmSync(FRAMES, { recursive: true, force: true });
-  mkdirSync(FRAMES, { recursive: true });
+/**
+ * Repeats each still for its share of the scene, then lays each scene's caption
+ * over it, fading in after the cut before it and out before the cut after it.
+ * The finished frames stay in demo-out/frames, to check before encoding.
+ */
+function buildFrames() {
+  for (const dir of [RAW, FRAMES]) {
+    rmSync(dir, { recursive: true, force: true });
+    mkdirSync(dir, { recursive: true });
+  }
+  const inputs = ["-framerate", String(FPS), "-i", join(RAW, "%05d.png")];
+  const filters = [];
   let frame = 0;
+  let last = "0:v";
   for (const { name, stills } of scenes) {
     const total = LENGTHS[name] * FPS;
+    const start = frame / FPS;
     for (let i = 0; i < total; i++) {
       const still = stills[Math.floor((i * stills.length) / total)];
-      copyFileSync(still, join(FRAMES, `${String(frame++).padStart(5, "0")}.png`));
+      copyFileSync(still, join(RAW, `${String(frame++).padStart(5, "0")}.png`));
     }
+    const caption = join(CAPTIONS, `${name}.png`);
+    if (!existsSync(caption)) continue;
+    const end = frame / FPS;
+    const n = inputs.filter((arg) => arg === "-i").length;
+    inputs.push("-loop", "1", "-framerate", String(FPS), "-i", caption);
+    // The first scene starts with its caption already there.
+    const fadeIn = start > 0 ? `fade=t=in:st=${start}:d=${FADE}:alpha=1,` : "";
+    filters.push(
+      `[${n}:v]format=rgba,${fadeIn}fade=t=out:st=${end - FADE}:d=${FADE}:alpha=1[c${n}]`,
+      `[${last}][c${n}]overlay=x=(W-w)/2:y=${CAPTION.top}:shortest=1[v${n}]`,
+    );
+    last = `v${n}`;
   }
+  execFileSync(FFMPEG, [
+    "-y", "-loglevel", "error", ...inputs,
+    "-filter_complex", filters.join(";"),
+    "-map", `[${last}]`, "-frames:v", String(frame), "-pix_fmt", "rgb24",
+    join(FRAMES, "%05d.png"),
+  ], { stdio: "inherit" });
+  rmSync(RAW, { recursive: true, force: true });
+  console.log(`${FRAMES}: ${frame} frames, ${(frame / FPS).toFixed(1)} s`);
+}
+
+/** Encodes the finished frames once. */
+function encode() {
   execFileSync(FFMPEG, [
     "-y", "-loglevel", "error",
     "-framerate", String(FPS),
@@ -303,15 +338,5 @@ function encode() {
     "-pix_fmt", "yuv420p", "-movflags", "+faststart",
     VIDEO,
   ], { stdio: "inherit" });
-  rmSync(FRAMES, { recursive: true, force: true });
-  console.log(`${VIDEO}: ${frame} frames, ${(frame / FPS).toFixed(1)} s`);
-}
-
-/** For --encode: the scenes, rebuilt from the stills on disk. */
-function loadScenes() {
-  const files = readdirSync(STILLS).sort();
-  for (const name of Object.keys(LENGTHS)) {
-    const stills = files.filter((f) => f.startsWith(`${name}-`)).map((f) => join(STILLS, f));
-    scenes.push({ name, stills });
-  }
+  console.log(`${VIDEO}: ${readdirSync(FRAMES).length} frames`);
 }
