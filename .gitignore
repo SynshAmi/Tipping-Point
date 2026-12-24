@@ -30,3 +30,6 @@ results/E2*/
 node_modules/
 test-results/
 dashboard/web/public/py/
+
+# Demo video output
+dashboard/web/demo-out/
