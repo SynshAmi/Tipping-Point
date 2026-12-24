@@ -8,9 +8,9 @@
 //   node scripts/demo-video.mjs --encode     encode the stills already captured
 // FFMPEG=path/to/ffmpeg if ffmpeg is not on PATH; BASE_URL to use another server.
 //
-// The Lab runs in paused step mode: one screenshot per simulated second, each one
-// repeated so every scene lasts its target length. Page scrolls take one screenshot
-// per frame. Nothing in the site changes: captions are added to the page from here.
+// The Lab runs in paused step mode: one screenshot per simulated second (or a few,
+// once nothing new happens), each one repeated so every scene lasts its target
+// length. Page scrolls take one screenshot per frame. Nothing in the site changes: captions are added to the page from here.
 
 import { execFileSync } from "node:child_process";
 import { copyFileSync, mkdirSync, readdirSync, rmSync } from "node:fs";
@@ -25,8 +25,9 @@ const FRAMES = join(OUT, "frames");
 const VIDEO = join(OUT, "tipping-point-demo.mp4");
 const FPS = 30;
 const SEED = 42;
-const BURST_S = 5;
-const THEME = "light";
+/** The same burst in both Lab runs: capacity left, and seconds. */
+const BURST = { fraction: 0.1, duration: 15 };
+const THEME = "dark";
 const SITE = "tipping-point-metastable.pages.dev";
 /** No run in this video needs more simulated seconds than this per scene. */
 const MAX_STEPS = 600;
@@ -63,27 +64,29 @@ async function capture() {
       await shot();
     });
 
-    await scene(page, "stuck", "a 5 second burst. retries keep it stuck", async (shot) => {
+    await scene(page, "stuck", `a ${BURST.duration} second burst. retries keep it stuck`, async (shot) => {
       await enterStepMode(page);
       await steps(page, shot, 10);
       await page.locator("button.inject").click();
-      await stepUntil(page, shot, (status) => status === "stuck");
-      await steps(page, shot, 4);
+      await stepUntil(page, shot, async () => (await status(page)) === "stuck");
+      // Then faster, until goodput is down at its floor.
+      await stepUntil(page, shot, async () => (await percentOfNormal(page)) < 10, 5);
+      await shot(10);
     });
 
     await scene(page, "budget", "a shared retry budget pulls it back", async (shot) => {
       await page.locator("#policy").selectOption("retry_budget");
-      await stepUntil(page, shot, (status) => status === "healthy");
+      await stepUntil(page, shot, async () => (await status(page)) === "healthy");
       await steps(page, shot, 6);
     });
 
     await setUpLab(page, "groq-measured");
-    await scene(page, "groq", "on groq, rejected requests dont count. it recovers on its own", async (shot) => {
+    await scene(page, "groq", "on groq, rejected requests dont count. it dips, then recovers on its own", async (shot) => {
       await enterStepMode(page);
       await steps(page, shot, 10);
       await page.locator("button.inject").click();
-      // It dips but stays healthy: show the burst and the 20 s after it.
-      await steps(page, shot, BURST_S + 20);
+      // It stays healthy: show the burst and the dip and climb after it.
+      await steps(page, shot, BURST.duration + 40);
     });
 
     await page.goto(`${BASE_URL}/findings`);
@@ -92,8 +95,19 @@ async function capture() {
     });
 
     await page.goto(`${BASE_URL}/use-it`);
-    await scene(page, "use-it", "test your own provider and app", async (shot) => {
-      await scrollTo(page, shot, "#sec-chaos", 0.3, LENGTHS["use-it"]);
+    // The terminals fill the column, so the page stops with the caption in a gap
+    // between two of them, and moves on without it.
+    const useIt = "test your own provider and app";
+    await scene(page, "use-it", useIt, async (shot) => {
+      const steps = page.locator(".cli-steps");
+      const probe = await captionUnder(page, steps.nth(0).locator(".cli-term").last());
+      const chaos = await captionUnder(page, steps.nth(1).locator(".cli-term").last());
+      await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), probe);
+      await shot(2.5 * FPS);
+      await setCaption(page, null);
+      await scroll(page, shot, probe, chaos, 1.5);
+      await setCaption(page, useIt);
+      await shot(2 * FPS);
     });
 
     await scene(page, "end", null, async (shot) => {
@@ -107,7 +121,7 @@ async function capture() {
   for (const { name, stills } of scenes) console.log(`${name}: ${stills.length} stills`);
 }
 
-/** A new run at 00:00 with the provider, SDK default, the seed and a short burst. */
+/** A new run at 00:00 with the provider, SDK default, the seed and the burst. */
 async function setUpLab(page, provider) {
   // Before the reset, so the new run has no policy change on its chart.
   const policy = page.locator("#policy");
@@ -115,7 +129,9 @@ async function setUpLab(page, provider) {
   await page.locator("button", { hasText: "Setup" }).click();
   const dialog = page.locator("dialog.setup");
   await dialog.getByLabel("Provider").selectOption(provider);
-  await dialog.locator(".slider", { hasText: "Duration" }).locator("input").fill(String(BURST_S));
+  const slider = (name) => dialog.locator(".slider", { hasText: name }).locator("input");
+  await slider("Capacity left").fill(String(Math.round(BURST.fraction * 100)));
+  await slider("Duration").fill(String(BURST.duration));
   await dialog.locator("#seed").fill(String(SEED));
   await dialog.locator("button", { hasText: "Reset run" }).click();
   await page.locator(".elapsed", { hasText: "00:00 /" }).waitFor();
@@ -131,20 +147,25 @@ async function enterStepMode(page) {
   await page.locator(".main-button", { hasText: "Resume" }).waitFor();
 }
 
-/** Runs one scene; `shot` records the page as it is now, with the caption on it. */
+/** Runs one scene; `shot(n)` records the page as it is now, for n frames' worth of stills. */
 async function scene(page, name, caption, body) {
   const stills = [];
   await setCaption(page, caption);
-  await body(async () => {
+  await body(async (times = 1) => {
     const file = join(STILLS, `${name}-${String(stills.length).padStart(4, "0")}.png`);
     await page.screenshot({ path: file });
-    stills.push(file);
+    for (let i = 0; i < times; i++) stills.push(file);
   });
   scenes.push({ name, stills });
 }
 
 async function status(page) {
   return page.locator('.hero .status [data-shown="true"]').getAttribute("data-word");
+}
+
+async function percentOfNormal(page) {
+  const readout = await page.locator(".hero .readout").first().textContent();
+  return Number(readout.match(/(\d+)% of normal/)[1]);
 }
 
 /** Steps one simulated second with the arrow key, and waits until the clock shows it. */
@@ -167,29 +188,42 @@ async function steps(page, shot, count) {
   }
 }
 
-async function stepUntil(page, shot, done) {
-  for (let i = 0; i < MAX_STEPS; i++) {
-    await step(page);
+/** Steps `stride` simulated seconds per still until `done()`. */
+async function stepUntil(page, shot, done, stride = 1) {
+  for (let i = 0; i < MAX_STEPS; i += stride) {
+    for (let j = 0; j < stride; j++) await step(page);
     await shot();
-    if (done(await status(page))) return;
+    if (await done()) return;
   }
-  throw new Error(`Status not reached in ${MAX_STEPS} simulated seconds`);
+  throw new Error(`Not reached in ${MAX_STEPS} simulated seconds`);
 }
 
-/** Scrolls from the top until the element is `at` (a share of the screen height) from the top, one frame at a time. */
+/** Scrolls from the top until the element is `at` (a share of the screen height) from the top. */
 async function scrollTo(page, shot, selector, at, seconds) {
   await page.evaluate(() => document.fonts.ready);
-  await page.locator(selector).waitFor();
   const target = await page
     .locator(selector)
     .evaluate((el, at) => el.getBoundingClientRect().top + window.scrollY - window.innerHeight * at, at);
+  await scroll(page, shot, 0, target, seconds);
+}
+
+/** Scrolls from one position to another, eased, one still per frame. */
+async function scroll(page, shot, from, to, seconds) {
   const frames = seconds * FPS;
   for (let i = 0; i < frames; i++) {
     const t = i / (frames - 1);
     const eased = t < 0.5 ? 2 * t * t : 1 - (-2 * t + 2) ** 2 / 2;
-    await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), target * eased);
+    await page.evaluate((y) => window.scrollTo({ top: y, behavior: "instant" }), from + (to - from) * eased);
     await shot();
   }
+}
+
+/** The scroll position that puts the (visible) caption just under the element. */
+async function captionUnder(page, element) {
+  await page.evaluate(() => document.fonts.ready);
+  const captionTop = await page.locator("#demo-caption").evaluate((bar) => bar.getBoundingClientRect().top);
+  const bottom = await element.evaluate((el) => el.getBoundingClientRect().bottom + window.scrollY);
+  return bottom + 16 - captionTop;
 }
 
 /** A bar at the bottom centre, in the site's fonts and colours; null hides it. */
@@ -218,6 +252,7 @@ async function setCaption(page, text) {
   }, text);
 }
 
+/** The site's own header brand (logo and wordmark), scaled up, with the address below. */
 async function endCard(page) {
   await page.evaluate((site) => {
     const card = document.createElement("div");
@@ -229,17 +264,19 @@ async function endCard(page) {
       flexDirection: "column",
       alignItems: "center",
       justifyContent: "center",
-      gap: "24px",
-      background: "var(--strong)",
-      color: "var(--accent)",
+      gap: "160px",
+      background: "var(--bg)",
+      color: "var(--ink)",
     });
-    const title = document.createElement("p");
-    title.textContent = "tipping point";
-    Object.assign(title.style, { margin: "0", font: "160px/1 var(--font-display)" });
+    // Inside a .nav, so the header's own styles apply to the copy.
+    const nav = document.createElement("div");
+    nav.className = "nav";
+    Object.assign(nav.style, { border: "0", background: "none", transform: "scale(4)" });
+    nav.append(document.querySelector(".nav-brand").cloneNode(true));
     const url = document.createElement("p");
     url.textContent = site;
-    Object.assign(url.style, { margin: "0", font: "500 40px/1 var(--font-body)", color: "var(--on-strong)" });
-    card.append(title, url);
+    Object.assign(url.style, { margin: "0", font: "400 40px/1 var(--font-body)" });
+    card.append(nav, url);
     document.body.append(card);
   }, SITE);
   await page.evaluate(() => document.fonts.ready);
