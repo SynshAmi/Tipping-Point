@@ -35,8 +35,8 @@ const THEME = "dark";
 const SITE = "tipping-point-metastable.pages.dev";
 /** No run in this video needs more simulated seconds than this per scene. */
 const MAX_STEPS = 600;
-/** One caption box for every scene: top centre, over the header, clear of the page below it. */
-const CAPTION = { top: 6, width: 880, height: 52 };
+/** One caption box for every scene: bottom centre, below the Lab's playback controls. */
+const CAPTION = { bottom: 40, width: 880, height: 52 };
 const FADE = 0.3;
 
 /** Seconds of video per scene. */
@@ -231,7 +231,7 @@ async function saveCaption(page, name, text) {
       bar.textContent = text;
       Object.assign(bar.style, {
         position: "fixed",
-        top: `${box.top}px`,
+        bottom: `${box.bottom}px`,
         left: "50%",
         width: `${box.width}px`,
         height: `${box.height}px`,
@@ -314,7 +314,7 @@ function buildFrames() {
     const fadeIn = start > 0 ? `fade=t=in:st=${start}:d=${FADE}:alpha=1,` : "";
     filters.push(
       `[${n}:v]format=rgba,${fadeIn}fade=t=out:st=${end - FADE}:d=${FADE}:alpha=1[c${n}]`,
-      `[${last}][c${n}]overlay=x=(W-w)/2:y=${CAPTION.top}:shortest=1[v${n}]`,
+      `[${last}][c${n}]overlay=x=(W-w)/2:y=H-h-${CAPTION.bottom}:shortest=1[v${n}]`,
     );
     last = `v${n}`;
   }
