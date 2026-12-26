@@ -54,11 +54,11 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 - Question: Where is the tipping point (burst size × duration)?
 - Config + seed: `sdk_default`, `burst_capacity_fraction` in `{0.1..0.8}`, `burst_duration_s` in `{2,5,10,15,20,30,45,60}`, `seed` in `{1,2,3}` (192 runs per toggle config)
 - Result (metastable boundary, numbers only):
-  - `E2_fcq` (`failed_costs_quota` only): `0/3` metastable at `dur=2s` for `frac >= 0.4`, `0.33` at `(0.3,2s)`, `0.67` at `(0.2,2s)`, `1.00` at `(0.1,2s)`; `>= 2/3` metastable at `dur >= 5s` for `frac <= 0.6`, `dur >= 15s` for `frac=0.7`, `dur=60s` for `frac=0.8`. (`52/64` cells `>= 2/3` metastable.)
+  - `E2_fcq` (`failed_costs_quota` only): `0/3` metastable at `dur=2s` for `frac >= 0.4`, `0.33` at `(0.3,2s)`, `0.67` at `(0.2,2s)`, `1.00` at `(0.1,2s)`; `>= 2/3` metastable at `dur >= 5s` for `frac <= 0.6`, `dur >= 15s` for `frac=0.7`, `dur=60s` for `frac=0.8`. (`50/64` cells `>= 2/3` metastable.)
   - `E2_cooldown` (`key_cooldown` only, 10 seeds `1..10`): `0/10` metastable at `dur=2s, 5s` (all fractions) and `frac >= 0.6` (all durations); `>= 0.50` metastable in 7 cells (`(0.1,60s)=0.50`, `(0.2,30s)=0.50`, `(0.3,15s)=0.50`, `(0.3,20s)=0.60`, `(0.3,30s)=0.50`, `(0.3,60s)=0.70`, `(0.5,60s)=0.60`); max `0.70`.
-  - `E2_all_on` (all toggles on): `0/3` metastable at `dur=2s` for `frac >= 0.4`, `0.33` at `(0.3,2s)`, `0.67` at `(0.2,2s)`, `1.00` at `(0.1,2s)`; `>= 2/3` metastable at `dur >= 5s` for `frac <= 0.6`, `dur >= 15s` for `frac=0.7`, `dur=60s` for `frac=0.8`. (`52/64` cells `>= 2/3` metastable.)
+  - `E2_all_on` (all toggles on): `0/3` metastable at `dur=2s` for `frac >= 0.4`, `0.33` at `(0.3,2s)`, `0.67` at `(0.2,2s)`, `1.00` at `(0.1,2s)`; `>= 2/3` metastable at `dur >= 5s` for `frac <= 0.6`, `dur >= 15s` for `frac=0.7`, `dur=60s` for `frac=0.8`. (`50/64` cells `>= 2/3` metastable.)
 - Plot: `results/E2_fcq.png`, `results/E2_cooldown.png`, `results/E2_all_on.png`
-- Conclusion: With failed_costs_quota, bursts as short as 2 s at 10% capacity tip sdk_default at 80% load; >=2/3 of seeds stuck in 52/64 cells. Cooldown alone gives probabilistic collapse (max 70%).
+- Conclusion: With failed_costs_quota, bursts as short as 2 s at 10% capacity tip sdk_default at 80% load; >=2/3 of seeds stuck in 50/64 cells. Cooldown alone gives probabilistic collapse (max 70%).
 
 ### E3 — Sustaining-effect isolation across seeds
 - Date: 2026-12-16
@@ -149,9 +149,9 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 - Question: Does increasing `bucket_capacity_s` (`10s`) or `retry_after_jitter_s` (`2s`) move the `E2b` boundary toward the fluid prediction?
 - Config + seed: `E2b` grid (`sdk_default`, `failed_costs_quota=True`, seeds `1..5`) with `bucket_capacity_s=10.0` (`results/E2b_bucket10.csv`) and `retry_after_jitter_s=2.0` (`results/E2b_jitter2.csv`)
 - Result:
-  - Baseline `E2b`: `15/40` cells `>= 0.5` metastable; fluid match `35/40` (`FP=0`, `FN=5`).
-  - `bucket_capacity_s=10`: `9/40` cells `>= 0.5` metastable; fluid match `35/40` (`FP=3`, `FN=2`).
-  - `retry_after_jitter_s=2`: `11/40` cells `>= 0.5` metastable; fluid match `36/40` (`FP=1`, `FN=3`).
+  - Baseline `E2b`: `16/40` cells `>= 0.5` metastable; fluid match `35/40` (`FP=0`, `FN=5`).
+  - `bucket_capacity_s=10`: `10/40` cells `>= 0.5` metastable; fluid match `35/40` (`FP=3`, `FN=2`).
+  - `retry_after_jitter_s=2`: `13/40` cells `>= 0.5` metastable; fluid match `36/40` (`FP=1`, `FN=3`).
 - Plot: `results/E2b_bucket10.csv`, `results/E2b_jitter2.csv`
 - Conclusion: Larger buckets and Retry-After jitter move the boundary toward the fluid model, so the gap comes from short-term burstiness (small buckets, synchronized retry waves).
 
@@ -328,13 +328,13 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 - Date: 2026-12-18
 - Status: logged
 - Question: Does the headline tipping result (2 s burst at 10% capacity tips `sdk_default` at 80% load) and rescue behavior depend on bucket vs sliding-window accounting, debt floor (`-60 s` vs `0`), or `reject_cost` (`debit` vs `free`)?
-- Config + seed: Base `sdk_default`, `baseline_utilization=0.8`, `burst_capacity_fraction=0.1`, `failed_costs_quota=True`, burst durations `{2, 10, 30} s`, random burst-start offset `U[0, 1) s` per seed, seeds `1..5` (`experiments/run_e9.py`, raw CSVs `results/e9_main.csv`, `results/e9_rescue.csv`, `results/e9_drain_release.csv`). Rescue sub-grid on all 39 tipped runs: switch at `burst_end + 60 s` to `retry_budget`, `admission_control` at `{50, 35, 25, 10}%` caps, and `backoff_jitter` using sustained recovery (`recovered_at` and `post_rescue_goodput >= 0.9`). Drain-and-release: `admission_control` capped at `25%` or `50%` for `30 s`, then cap released (5 tipped runs each, `bucket_debit_floor60`, `10 s` burst, seeds `1..5`). Follow-up checks: `bucket_debit_floor0` seeds `11..20`; `retry_after_jitter_s=10.0` at `10 s` burst seeds `1..5`.
-- Result (`results/e9_main.csv`, tipped `k/5` and median `final_goodput_ratio` in parentheses; pre-burst `baseline_goodput = 16.27` tasks/s for all 5 modes below; `sliding_1s_debit` dropped as unstable at baseline with `baseline_goodput = 0.73` tasks/s):
+- Config + seed: Base `sdk_default`, `baseline_utilization=0.8`, `burst_capacity_fraction=0.1`, `failed_costs_quota=True`, burst durations `{2, 10, 30} s`, random burst-start offset `U[0, 1) s` per seed, seeds `1..5` (`experiments/run_e9.py`, raw CSVs `results/e9_main.csv`, `results/e9_rescue.csv`, `results/e9_drain_release.csv`). Rescue sub-grid on all 51 tipped runs: switch at `burst_end + 60 s` to `retry_budget`, `admission_control` at `{50, 35, 25, 10}%` caps, and `backoff_jitter` using sustained recovery (`recovered_at` and `post_rescue_goodput >= 0.9`). Drain-and-release: `admission_control` capped at `25%` or `50%` for `30 s`, then cap released (5 tipped runs each, `bucket_debit_floor60`, `10 s` burst, seeds `1..5`). Follow-up checks: `bucket_debit_floor0` seeds `11..20`; `retry_after_jitter_s=10.0` at `10 s` burst seeds `1..5`.
+- Result (`results/e9_main.csv`, tipped `k/5` (stuck, or recovered and then relapsed) and median `final_goodput_ratio` in parentheses; pre-burst `baseline_goodput = 16.27` tasks/s for all 5 modes below; `sliding_1s_debit` dropped as unstable at baseline with `baseline_goodput = 0.73` tasks/s):
 
 | Mode | 2 s burst | 10 s burst | 30 s burst |
 |---|---|---|---|
 | `bucket_debit_floor60` (current) | 5/5 (`0.07`) | 5/5 (`0.07`) | 5/5 (`0.06`) |
-| `bucket_debit_floor0` | 0/5 (`0.99`) | 5/5 (`0.51`) | 1/5 (`0.51`) |
+| `bucket_debit_floor0` | 0/5 (`0.99`) | 5/5 (`0.51`) | 5/5 (`0.51`) |
 | `bucket_free` | 0/5 (`0.99`) | 0/5 (`0.99`) | 0/5 (`0.99`) |
 | `sliding_10s_debit` | 3/5 (`0.58`) | 5/5 (`0.54`) | 5/5 (`0.54`) |
 | `sliding_60s_debit` | 0/5 (`0.99`) | 0/5 (`0.99`) | 0/5 (`0.99`) |
@@ -346,11 +346,11 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
   - Drain-and-release (`30 s` cap then off): `25%` cap rescues `4/5` (`med_t=30 s`, `med_gp=0.98`, `med_429=0.036`); `50%` cap rescues `0/5` (`med_gp=0.47`, `med_429=0.478`).
 - Self-audit findings & hypothesis verdicts:
   - `(a)` `bucket_debit_floor0` **refuted** (2 s recovers `15/15` across seeds `1..5` and `11..20`, so the 2 s headline depends on carry-over debt; however `10 s` and `30 s` still tip `5/10` on seeds `11..20` with median goodput `0.51`).
-  - `(b)` `sliding_10s_debit` / `sliding_60s_debit` **refuted for 10 s, confirmed for 60 s** (`sliding_60s_debit` recovers `5/5` at all durations; `sliding_10s_debit` tips `5/5` at 10 s and `4/5` at 30 s).
+  - `(b)` `sliding_10s_debit` / `sliding_60s_debit` **refuted for 10 s, confirmed for 60 s** (`sliding_60s_debit` recovers `5/5` at all durations; `sliding_10s_debit` tips `5/5` at 10 s and 30 s).
   - `(c)` `retry_after_jitter_s=10.0` (10 s burst, seeds `1..5`): **confirmed** for `bucket_debit_floor60` (`5/5` stuck) and `sliding_1s_debit` (`5/5` stuck); **refuted** for `bucket_debit_floor0` (`0/5` stuck).
   - `(d)` `admission_control` at `50/35/25/10%` caps: **refuted** for static caps (`0/15` sustained), **partially confirmed for drain-and-release** at `25%` (`4/5` rescued to `0.98` goodput after 30 s cap release, reversing our earlier "admission control can't rescue" E4b claim when a temporary <33% drain cap is used).
 - Plot: `results/e9.png`
-- Conclusion: The 2 s tipping headline depends on `-60 s` carry-over debt in a 1 s bucket (`floor0` and `10 s` sliding recover from 2 s, though both still tip at 10–30 s; `60 s` sliding and `free` always recover). `retry_budget` (`15/15`) and `25%` drain-and-release admission control (`4/5`) both rescue stuck runs to `>= 0.98` goodput, reversing our earlier claim that admission control cannot rescue.
+- Conclusion: The 2 s tipping headline depends on `-60 s` carry-over debt in a 1 s bucket (`floor0` recovers from 2 s and `10 s` sliding tips in `3/5`, and both tip `5/5` at 10 s and 30 s; `60 s` sliding and `free` always recover). `retry_budget` (`15/15`) and `25%` drain-and-release admission control (`4/5`) both rescue stuck runs to `>= 0.98` goodput, reversing our earlier claim that admission control cannot rescue.
 
 ### E10 — Real free-tier provider rate-limiter probe (Groq & Gemini)
 - Date: 2026-12-18
@@ -384,7 +384,7 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | `openai-documented` | `litellm_router` | 195 | 96 | 5.22 | 1.434 | — | 17.40 | DEGRADED |
 | `openai-documented` | `gateway` | 223 | 62 | 4.66 | 1.100 | 13.0 | 5.39 | HEALTHY |
 
-- Stage E (`spend-cap` fault, `results/e11_spend_cap.csv`): `sdk_default` sent `368` wire attempts (`78` retries wasted on non-retryable `429`s, `4.23` attempts/job); `gateway` sent `277` wire attempts (`0` retries wasted, `3.18` attempts/job).
+- Stage E (`spend-cap` fault, `results/e11_spend_cap.csv`): `sdk_default` sent `366` wire attempts (`78` retries wasted on non-retryable `429`s, `4.21` attempts/job); `gateway` sent `278` wire attempts (`0` retries wasted, `3.20` attempts/job).
 - Plot: `results/e11.png`
 - Conclusion: On `openai-documented`, stacking `tenacity` collapses throughput (`79` jobs, `5.767` att/call, `STUCK`), while `gateway` (`13 s` recovery, `5.39 s` p95) and `paced_queue` (`245` jobs) stay `HEALTHY`; `gateway` also eliminates all wasted retries on non-retryable `429`s (`78 -> 0`).
 
