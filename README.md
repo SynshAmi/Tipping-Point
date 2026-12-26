@@ -1,6 +1,6 @@
 # Tipping Point
 
-Retry storms can keep an LLM app stuck long after the provider recovers, but only if rejected requests still count against your rate limit. OpenAI says they do. Groq and Gemini, which we measured, don't. Check your provider, and test your app.
+Retry storms can keep an LLM app stuck long after the provider recovers, especially when rejected requests still count against your rate limit. OpenAI says they do. Groq and Gemini, which we measured, don't. Check your provider, and test your app.
 
 Live Lab: **https://tipping-point.pages.dev**
 
@@ -16,7 +16,7 @@ Live Lab: **https://tipping-point.pages.dev**
 
 ## What we found
 
-- **Collapse requires rejected requests to count:** when rejections do not count against your limit, the system recovers on its own.
+- **Rejected requests that count are the main cause:** when they use up your limit, retries kept the system stuck in every isolation run. A key cooldown, where the provider locks your API key after too many rejections, can also keep it stuck. With neither, it recovered on its own.
 - **Real free tiers differ from OpenAI's docs:** neither Groq nor Gemini free tiers count rejections against your limit; OpenAI's docs say it does.
 - **Retries after capacity returns are the danger:** fixed retry delays synchronize waves that keep the system stuck; retries that give up early during a burst don't.
 - **Stacked retries collapse; pacing and budgets hold:** adding your own retry loop on top of the SDK was the worst setup tested, while a paced queue and the gateway stayed healthy.

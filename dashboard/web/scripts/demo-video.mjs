@@ -101,7 +101,7 @@ async function capture() {
     });
 
     await page.goto(`${BASE_URL}/findings`);
-    await scene(page, "findings", "it only gets stuck if rejected requests still count against your limit", async (shot) => {
+    await scene(page, "findings", "it gets stuck most when rejected requests still count against your limit", async (shot) => {
       await scrollTo(page, shot, "#finding-05", 1 / 6, LENGTHS.findings);
     });
 
