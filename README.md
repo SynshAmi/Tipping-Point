@@ -1,6 +1,6 @@
 # Tipping Point
 
-Retry storms can keep an LLM app stuck long after the provider recovers, especially when rejected requests still count against your rate limit. OpenAI says they do. Groq and Gemini, which we measured, don't. Check your provider, and test your app.
+Retry storms can keep an LLM app stuck long after the provider recovers, especially when rejected requests still count against your rate limit. OpenAI says they do. Groq, which we measured, doesn't. Check your provider, and test your app.
 
 Live Lab: **https://tipping-point.pages.dev**
 
@@ -17,10 +17,10 @@ Live Lab: **https://tipping-point.pages.dev**
 ## What we found
 
 - **Rejected requests that count are the main cause:** when they use up your limit, retries kept the system stuck in every isolation run. A key cooldown, where the provider locks your API key after too many rejections, can also keep it stuck. With neither, it recovered on its own.
-- **Real free tiers differ from OpenAI's docs:** neither Groq nor Gemini free tiers count rejections against your limit; OpenAI's docs say it does.
+- **Real free tiers differ from OpenAI's docs:** Groq's free tier does not count rejections against your limit, while OpenAI's docs say OpenAI does. We also tested Gemini's free tier, but the result was inconclusive.
 - **Retries after capacity returns are the danger:** fixed retry delays synchronize waves that keep the system stuck; retries that give up early during a burst don't.
 - **Stacked retries collapse; pacing and budgets hold:** adding your own retry loop on top of the SDK was the worst setup tested, while a paced queue and the gateway stayed healthy.
-- **Shared retry budgets rescue stuck fleets:** cutting traffic only rescues if you cut hard and then release the cap.
+- **Shared retry budgets rescue stuck fleets:** the budget rescued every stuck run. Cutting traffic hard and then releasing the cap is one other way (4/5 runs). Jittered retry delays with load shedding, and a circuit breaker, also rescued 5/5.
 
 Full tables, configs, and raw numbers are in [EXPERIMENTS.md](EXPERIMENTS.md).
 
@@ -75,7 +75,7 @@ python -m uvicorn gateway.app:app \
   --workers 1
 ```
 
-The gateway starts in `passthrough`, which only forwards requests. Turn on the retry budget once it is running, and again after every restart:
+The gateway starts in `passthrough`, which forwards every request. It only steps in on billing errors that can never succeed, by telling the SDK not to retry them. Turn on the retry budget once it is running, and again after every restart:
 
 ```bash
 curl -X POST http://127.0.0.1:8002/admin/policy -H "Content-Type: application/json" -d "{\"name\": \"retry_budget\"}"

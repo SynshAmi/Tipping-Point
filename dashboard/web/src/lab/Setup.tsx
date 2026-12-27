@@ -15,6 +15,13 @@ interface Props {
   send: Send;
 }
 
+const PROVIDER_NOTES: Record<string, string> = {
+  "openai-documented": "From OpenAI docs, not measured",
+  "groq-measured": "Measured on the free tier, Dec 2026",
+  "gemini-measured":
+    "Limits measured on the free tier, Dec 2026. Whether rejections count was inconclusive; this preset assumes they don't.",
+};
+
 export function Setup({ dialog, settings, burst, onBurstChange, send }: Props) {
   function reset(event: SubmitEvent<HTMLFormElement>) {
     event.preventDefault();
@@ -44,11 +51,7 @@ export function Setup({ dialog, settings, burst, onBurstChange, send }: Props) {
             <option value="groq-measured">groq-measured</option>
             <option value="gemini-measured">gemini-measured</option>
           </select>
-          <small>
-            {(settings.provider ?? "openai-documented") === "openai-documented"
-              ? "From OpenAI docs, not measured"
-              : "Measured on free tiers, Dec 2026"}
-          </small>
+          <small>{PROVIDER_NOTES[settings.provider ?? "openai-documented"]}</small>
         </label>
       </fieldset>
 

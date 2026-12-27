@@ -37,7 +37,7 @@ PROVIDER_PRESETS: dict[str, dict[str, Any]] = {
         reject_cost="free",
         failed_costs_quota=False,
         debt_floor_s=0.0,
-        retry_after_s=0.0,
+        retry_after_s=None,  # Gemini sends no Retry-After: the SDK waits 0.5 s, then 1 s
     ),
 }
 

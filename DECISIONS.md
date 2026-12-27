@@ -13,6 +13,7 @@ Format: decision · why · rejected alternatives.
 ### D3 — No real LLM providers for experiments
 - **Why:** can't control their rate limiting, results don't repeat, may break terms of service, costs money.
 - **Rejected:** triggering 429s on OpenAI/Gemini. Mock rules follow their documented behavior instead.
+- **Later exception:** E10 and E10b probed the Groq and Gemini free tiers with at most 150 requests per run. No agent fleet runs against them.
 
 ### D4 — Metastable = not recovered within 300 s after burst end
 - **Why:** fixed before experiments so the definition can't be bent to fit results.
@@ -35,6 +36,7 @@ Format: decision · why · rejected alternatives.
 - **Rejected:** making the math model a requirement.
 
 ### D9 — TPM set to 700,000 so both limits bind near baseline load
+- **Replaced by D14:** the default is now 7,000,000.
 - **Why:** if TPM is too high relative to RPM, context inflation can never push requests into token-limit exhaustion.
 - **Rejected:** keeping TPM at 1,000,000 where RPM always dominates.
 
@@ -224,7 +226,7 @@ Format: decision · why · rejected alternatives.
 ### D39 — Real OpenAI SDK retry behavior (`openai` 3.71.0) vs `SdkDefault`
 - **Inspected:** `openai/_constants.py` and `openai/_base_client.py` (`BaseClient._calculate_retry_timeout`).
 - **Behavior:** `DEFAULT_MAX_RETRIES = 2`. On 429, if `Retry-After` is present and `0 < retry_after <= 120` (`MAX_RETRY_AFTER_DELAY`), it returns `retry_after` verbatim with no jitter. Otherwise it computes `min(0.5 * 2**nb_retries, 8.0)` s and multiplies by `1 - 0.25 * random()` (0–25% downward jitter).
-- **Comparison with `SdkDefault`:** `SdkDefault` matches on `max_retries=2`, exact `Retry-After` honoring, and the `0.5 s` / `8.0 s` exponential bounds. The only difference is the 0–25% downward jitter when `Retry-After` is absent; when `Retry-After` is present (5 s in our mock), both wait the exact header value. `policies.py` is left unchanged.
+- **Comparison with `SdkDefault`:** `SdkDefault` matches on `max_retries=2`, exact `Retry-After` honoring, and the `0.5 s` / `8.0 s` exponential bounds. One difference is the 0–25% downward jitter when `Retry-After` is absent. The other is the range: the SDK ignores a `Retry-After` of `0` and does not retry above `120 s`, while `SdkDefault` obeys any value. For values in between, when `Retry-After` is present (5 s in our mock), both wait the exact header value. `policies.py` is left unchanged.
 
 ### D40 — Skip E6 (local model) for now
 - **Decision:** Skip optional E6 (Ollama local model behind the mock limiter) and move directly to Phase 8 (Gateway v0).
@@ -242,7 +244,7 @@ Format: decision · why · rejected alternatives.
 ### D43 — OpenAI SDK honors `x-should-retry: false`
 - **Inspected:** `openai/_base_client.py` (`BaseClient._should_retry` and `_http_stop_reason`).
 - **Behavior:** `_http_stop_reason` checks `response.headers.get("x-should-retry")` before status codes; `"false"` returns `"non_retryable"` even on HTTP `429`, so `_should_retry` returns `False` and the SDK stops retrying immediately.
-- **Decision:** When `gateway` `retry_budget` sheds a client retry, it returns HTTP `429` with `"x-should-retry": "false"`; responses forwarded from upstream keep their original headers.
+- **Decision:** When `gateway` `retry_budget` sheds a client retry, it returns HTTP `429` with `"x-should-retry": "false"`; other forwarded responses keep their headers except where D52 says otherwise.
 
 ### D44 — E5 in-process mock caveat
 - **Caveat:** E5 ran `realhttp.mock` in a background thread inside the load generator process (before D42 subprocess isolation).
@@ -264,7 +266,7 @@ Format: decision · why · rejected alternatives.
 
 ### D48 — Deployed site is fully static (Pyodide Web Worker)
 - **Decision:** The deployed site runs the simulation inside a Pyodide Web Worker (`dashboard/web/src/lab/engine.worker.ts`) using engine files copied from `tippingpoint/` and `dashboard/server/live.py` at build time (`scripts/sync-engine.mjs`), `numpy` from jsDelivr Pyodide CDN, and the vendored `simpy-4.1.2` wheel in `public/wheels/`.
-- **Impact:** The deployed site is 100% static (Cloudflare Pages only, no `VITE_API_URL`, no Render backend). `dashboard/server/` and its tests are kept for local dev and parity reference, and are no longer used by the deployed site.
+- **Impact:** The deployed site is 100% static (Cloudflare Pages only, no `VITE_API_URL`, no Render backend). `dashboard/server/` and its tests are kept as a parity reference and for the saved results. The Lab uses the browser engine everywhere, also in local dev.
 
 ### D49 — Rate-limiter accounting sensitivity audit (E9)
 - **Why:** Reviewers asked whether our headline (2 s burst at 10% capacity tips `sdk_default` at 80% load) depends on the 1 s bucket with `-60 s` debt floor (`D17`, `D22`).
@@ -276,5 +278,27 @@ Format: decision · why · rejected alternatives.
 - **Finding:** Groq enforces a `~10`-request token bucket refilling at `1 token / 6 s` (`10 RPM`, `Retry-After: 6`), `8,000 TPM`, `100 RPD` (`14m24s` per request), and **does not debit quota on 429s** (`idle` `6.25 s` vs `hammer` `6.20 s`, `x-ratelimit-remaining-requests` unchanged on 429). This maps closest to `bucket_free` (with multi-second bucket capacity), confirming that `failed_costs_quota=True` is an OpenAI-documented policy rather than universal across providers.
 
 ### D51: Rejection debiting is the main property for collapse (E10)
-- **Why:** Both Groq (`bucket_free`, `10 RPM`) and Gemini (`sliding_60s` + `free`, `15 RPM`) do not debit quota on `429` rejections, whereas OpenAI documents that unsuccessful requests count toward per-minute limits (`D29`).
+- **Why:** Groq (`bucket_free`, `10 RPM`) does not debit quota on `429` rejections (Gemini was tested too, but E10b was inconclusive), whereas OpenAI documents that unsuccessful requests count toward per-minute limits (`D29`).
 - **Decision:** Treat whether a provider debits rejected requests (`reject_cost="debit"` vs `"free"`) as the main property deciding how likely retry-driven metastability is, not the only one: key cooldown alone also caused collapse (E2 and E3); E9 shows `bucket_free` and `sliding_60s` never tip (`0/5`), while `debit` modes tip across 1 s buckets and 10 s sliding windows.
+
+### D52: What the gateway changes in forwarded responses
+- **Billing errors:** a 429 that can never succeed (for example `insufficient_quota`) gets `x-should-retry: false`, in both `passthrough` and `retry_budget`, so the SDK stops retrying it.
+- **Jitter:** with `retry_after_jitter_s > 0`, `Retry-After` on upstream 429s is replaced by a jittered value.
+- **Compression:** the gateway decodes the upstream body, so it drops `content-encoding`. It also does not forward the client's `accept-encoding`, which could name an encoding the gateway cannot decode. The cost is an uncompressed reply between gateway and client.
+- Connection-level headers (`content-length`, `transfer-encoding`, `connection`) are dropped too. Everything else passes through.
+
+### D53: Minimum retry allowance in the retry budget
+- **Why:** 10% of recent requests is less than one retry below about 1 request/s, so a small app got no retries at all.
+- **Decision:** `RetryBudget(min_retries=...)` always allows that many retries per 10 s window. The default is 0, so simulator results stay identical. The gateway uses 3.
+- **Trade-off:** below about 3 requests/s, retries can exceed 10% of traffic, by at most 3 per window. At the E7d load (80 requests/s) the 10% share is about 80 retries per window, so the allowance only applies to the first 30 requests after a start or a policy switch.
+
+### D54: The probe label follows the evidence on rejections
+- **Why:** `classify_mode` ignored whether hammering delayed recovery, so the recorded Groq data was labeled `sliding_10s_debit` although its rejections are free.
+- **Decision:** each idle/hammer pair gives a verdict. A 200 while hammering means rejections are free. Otherwise, the wait after hammering is compared with the idle wait: about `idle - hammer time` means free, about the full idle wait or longer means counted, split halfway. A pair whose hammer arm never hit the limit is skipped. The probe prints `inconclusive` if the pairs disagree, if fewer than two are usable, or if the idle waits alone differ by more than 3x.
+- **The 3x rule and the skipped pairs** were added after seeing the E10b data, where the first version printed "no" on evidence that did not support it.
+- **Also:** idle polling is now slower than the refill rate by default. Polling at the refill rate keeps a limiter that counts rejections exhausted, so the idle arm was not idle.
+- **Limit:** with a sliding window, a short hammer may add too few rejections to delay recovery, so counted rejections can look free.
+
+### D55: Gemini Lab preset uses the SDK fallback delays
+- **Why:** Gemini sends no `Retry-After` (E10). The preset had `retry_after_s=0.0`, which `SdkDefault` obeys as an immediate retry.
+- **Decision:** the preset uses `retry_after_s=None`, so the SDK fallback applies: 0.5 s, then 1 s. Only this preset changed, and only its parity data.

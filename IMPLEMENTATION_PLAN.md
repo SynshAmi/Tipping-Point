@@ -103,7 +103,7 @@ gateway/        (Stage 3)
 
 ### Phase 9 — Gateway v1
 **Status:** Done (merged to main)
-- 9.1 Metastability detector: alert + shed retries when amplification stays high after a trigger. [Carbon]
+- 9.1 Metastability detector: alert when the 429 rate and the retry share stay high; shed retries only if `auto_protect` is on. [Carbon]
 - 9.2 Metrics endpoint (simple JSON). [Carbon]
 
 ### Phase 10 — `analyze` CLI + wrap-up

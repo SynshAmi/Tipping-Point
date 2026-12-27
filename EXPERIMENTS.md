@@ -1,6 +1,8 @@
 # Experiments
 
-Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the human-readable log.
+Raw data lives in `results/`: CSV files for most experiments (named after the experiment ID), JSON for E1, `results/real/` for the HTTP runs, and PNG for plots. This file is the human-readable log.
+
+Some numbers are only in this file, with no committed data behind them: E9 seeds `11..20` and its `10 s` jitter check, E13's per-second sanity numbers, the probe's `5/5` mock validation, E5's simulation side, and the E7c simulation comparison.
 
 ## Entry template
 ```
@@ -32,6 +34,7 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | E8 | Does the gateway detector catch metastability with 0 false alarms and trigger `auto_protect`? | 3 | logged |
 | E9 | How sensitive is the tipping-point and rescue result to rate-limiter accounting assumptions? | A | logged |
 | E10 | How does a real free-tier provider's rate limiter behave (window, 429 cost, headers)? | B | logged |
+| E10b | Do rejections count on the Gemini free tier (more pairs)? | B | logged (inconclusive) |
 | E11 | How do 5 real client setups compare on the `tippingpoint chaos` proxy? | D/E | logged |
 | E12 | What is the detector's false-alarm rate over >= 6 h of normal and spiky traffic? | E | logged |
 | E13 | Does Retry-After (fixed 5 s, random 1–10 s, or missing) change whether E2 tips? | E | logged |
@@ -262,7 +265,8 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
   - Direct (`e7_noburst_direct`): mean goodput `16.0919` tasks/s (`16.0459`, `16.2757`, `15.9541`), mean p95 latency `5.3437 s`.
   - Gateway `retry_budget` (`e7_noburst_budget`): mean goodput `12.0568` tasks/s (`6.1405`, `16.2784`, `13.7514`), mean p95 latency `19.6886 s`.
   - Goodput ratio `74.92%` (`25.08%` overhead, fails `>= 95%`), added p95 latency `+14.3449 s` (**FAIL**).
-- Conclusion: **FAIL** — `gateway` v0 improves final goodput (`0.39` vs `0.09` direct) and rescues `2/3` runs in Config 5, but fails both prevention (`3/3` stuck in Config 3, `2/3` stuck in Config 4) and normal-load overhead (`74.92%` goodput, `+14.34 s` p95) because shedding a retry with `429` causes unmodified `sdk_default` clients to sleep `5 s` and retry again rather than failing fast.
+- Conclusion: **FAIL** — `gateway` v0 improves final goodput (`0.39` vs `0.09` direct) and shows no clean rescue in Config 5 (see the note below), but fails both prevention (`3/3` stuck in Config 3, `2/3` stuck in Config 4) and normal-load overhead (`74.92%` goodput, `+14.34 s` p95) because shedding a retry with `429` causes unmodified `sdk_default` clients to sleep `5 s` and retry again rather than failing fast.
+- Note on Config 5: the `2/3` recovered runs are not evidence of rescue. Seed 1 recovered `36 s` after the burst, before the switch at `60 s`, and seed 2 ended at `0.78` of baseline. E7c is the evidence that the gateway rescues stuck runs (`3/3`).
 
 ### E7b — Gateway v0 rerun with subprocess isolation and fail-fast shedding (`x-should-retry: false`)
 - Date: 2026-12-17
@@ -383,15 +387,33 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | Provider / Model | Window & refill | Rejections count? | `Retry-After` / headers | Closest E9 mode |
 |---|---|---|---|---|
 | Groq (`qwen/qwen3.8-27b`) | `~10` token bucket, `1 token / 6.0 s` (`10 RPM`) | **No** (`idle` `[6.34,6.25,6.17]s` vs `hammer` `[6.20,3.14,6.67]s`, `rem_req` unchanged on 429) | `Retry-After: 6`; `x-ratelimit-limit-requests=100` (24h), `tpm=8000` | `bucket_free` (multi-s bucket) |
-| Gemini (`gemini-3.5-flash-lite`) | `~60 s` window (`15 RPM`, `58.1 s` to clear 15-req burst) | **No** (`18` consecutive 429s did not extend `~60 s` window; `hammer_200s=[0,1]`) | None (no `Retry-After` or `x-ratelimit-*` headers) | `sliding_60s` + `free` (between `sliding_60s_debit` & `bucket_free`) |
+| Gemini (`gemini-3.5-flash-lite`) | `~60 s` window (`15 RPM`, `58.1 s` to clear 15-req burst) | **Inconclusive** (first read as "No" from one repeat; see E10b) | None (no `Retry-After` or `x-ratelimit-*` headers) | `sliding_60s`, rejection cost unknown |
 
-- Conclusion: Neither tested free-tier provider debits quota on 429s: Groq behaves like `bucket_free` (`10 RPM`, `Retry-After: 6`) and Gemini like `sliding_60s` + `free` (`15 RPM`, no `Retry-After`). Both recover without collapse in E9.
+- Conclusion: Groq does not debit quota on 429s and behaves like `bucket_free` (`10 RPM`, `Retry-After: 6`), which recovers without collapse in E9. Gemini behaves like a `~60 s` window (`15 RPM`, no `Retry-After`), but whether its rejections count is inconclusive. (Corrected after E10b. The first version said neither provider counts rejections.)
+
+### E10b: Gemini rerun, do rejections count?
+- Date: 2026-12-27
+- Status: logged (inconclusive)
+- Question: E10's "No" for Gemini rested mainly on one repeat. Does it hold over 5 idle/hammer pairs?
+- Config + seed: `gemini-3.5-flash-lite`, free tier, `realhttp/probe.py --pairs-only --reps 5 --max-requests 150`, otherwise as E10 (`6 s` hammer, `65 s` gaps, `3 s` polls). Raw data in `results/e10b_gemini.csv`.
+- Prediction: none written before running.
+- Result: the cap of `150` requests was reached during pair 4, because each arm needs `15` to `17` requests just to hit the limit. 3 of 5 pairs are complete:
+
+| Pair | Idle wait | 200s while hammering | Wait after hammering | Reading |
+|---|---|---|---|---|
+| 1 | 3.7 s | 2 | 3.6 s | Not usable: the hammer arm never got a 429 |
+| 2 | 3.8 s | 1 (after 2 s) | 31.2 s | Mixed: one early 200, then blocked much longer than idle |
+| 3 | 21.2 s | 1 (at once) | 13.6 s | Mixed: one early 200, then blocked |
+| 4 | not reached | not run | not run | Cap reached |
+| 5 | not run | not run | not run | Cap reached |
+
+- Conclusion: inconclusive. The idle wait alone varied from `3.7 s` to `21.2 s`, so a difference after hammering cannot be put down to the rejections. Read E10's "No" for Gemini as unconfirmed. The E10 Groq result is not affected. A clear answer needs a larger cap: 5 pairs at this rate take about 250 requests.
 
 ### E11 — Client comparison on the `tippingpoint chaos` proxy
 - Date: 2026-12-18
 - Status: logged
 - Question: Under identical workloads against `tippingpoint chaos` (`openai-documented`), how do 5 client setups (`sdk_default`, `sdk_tenacity`, `paced_queue`, `litellm_router`, `gateway`) compare?
-- Config + seed: `experiments/run_e11.py` (needs `pip install -e ".[e11]"`), `180 s` runs, **1 job = 5 sequential LLM calls with a 60 s job deadline**, `80%` utilization, burst `0.1` capacity at `t=60 s` for `10 s`, seeds `1..3`. `openai-documented` at `600 RPM` / `700k TPM`. (`groq-measured` dropped: a `60 s` bucket at `80%` load holds `60 s` of capacity, so a `10–30 s` burst produces `0` `429`s; draining it requires a `>75 s` total blackout.) Stage E extra run: `spend-cap` (`insufficient_quota`) fault at `t=20 s` for `30 s` (`60 s` run, seed `1`).
+- Config + seed: `experiments/run_e11.py` (needs `pip install -e ".[e11]"`), `180 s` runs, **1 job = 5 sequential LLM calls with a 60 s job deadline**, `80%` utilization, burst `0.1` capacity at `t=60 s` for `10 s`, seeds `1..3`. `openai-documented` at `600 RPM` / `700k TPM`. (`groq-measured` dropped: a `60 s` bucket at `80%` load holds `60 s` of capacity, so a `10–30 s` burst produces `0` `429`s; draining it requires a `>75 s` total blackout.) Stage E extra run: `spend-cap` (`insufficient_quota`) fault at `t=20 s` for `30 s` (`60 s` run, seed `1`). The clients, gateway and chaos proxy ran as threads in one process, not in separate processes as D42 recommends.
 - Result (`results/e11_summary.csv`, medians over 3 seeds; recovery reported only when sustained `>= 0.9` at end):
 
 | Preset | Setup | Completed | Abandoned | Att/job | Att/call | Recovery (s) | p95 (s) | Verdict |

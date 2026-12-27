@@ -26,9 +26,9 @@ Above some burst size × duration, the system does not recover on its own after 
 | Retries | Failed calls are retried per policy | Workload amplification |
 | Context inflation (toggle) | A retry adds the error to the context → more tokens | Workload amplification |
 | Failed requests cost quota (toggle) | Rejected requests still consume the limit | Both |
-| Key cooldown (toggle) | After N 429s in a window, the key is locked for T s | Capacity degradation |
+| Key cooldown (toggle) | When at least 50% of requests in a 10 s window are 429s (minimum 50 requests), the key is locked for T s | Capacity degradation |
 
-Retry policies: naive immediate, SDK default (2 retries, exponential backoff), backoff + jitter, retry budget, circuit breaker, admission control.
+Retry policies: no retry (control), naive immediate, SDK default (2 retries, exponential backoff), backoff + jitter, retry budget, circuit breaker, admission control.
 
 Baseline load runs in the vulnerable zone: below capacity, but close to it (e.g. 70–85% utilization).
 
@@ -45,12 +45,12 @@ Baseline load runs in the vulnerable zone: below capacity, but close to it (e.g.
 ## Must-pass checks
 1. **Control:** retries off → system recovers right after the burst.
 2. **Sanity:** no burst → system stays healthy for the whole run.
-3. **Conservation:** tasks arrived = completed + failed + in flight; requests sent = succeeded + rejected + in flight.
+3. **Conservation:** tasks arrived = completed + failed + shed + in flight; requests sent = succeeded + rejected + in flight.
 4. **Determinism:** same config + seed → identical results.
 
 ## Deliverables by stage
 1. **Base:** simulation engine, 3 policies, metrics, must-pass checks, one reproduction (a run that recovers vs one that stays stuck).
-2. **Experiments + demo:** tipping-point heatmap, sustaining-effect isolation, all 6 policies compared, interactive live dashboard.
+2. **Experiments + demo:** tipping-point heatmap, sustaining-effect isolation, the policies compared, interactive live dashboard.
 3. **Real-world validation:** real OpenAI SDK over HTTP against a mock provider; sim vs real comparison; gateway v0.
 4. **Product:** gateway with live metastability detection; `tippingpoint analyze` CLI that reports a setup's tipping point and recommended policy.
 
@@ -64,7 +64,7 @@ Live simulation in the browser: inject a burst, watch goodput stay down and the 
 - **CLI** may claim to predict tipping points only if sim predictions land within ±20% of real-HTTP measurements (Stage 3). Otherwise it only compares policies relative to each other. Every report lists its assumptions.
 
 ## Out of scope
-- Real LLM providers (no hammering OpenAI/Gemini to trigger 429s)
+- Running agent fleets against real LLM providers (E10 later probed the Groq and Gemini free tiers with a small number of requests)
 - GPU serving, KV/prefix caching
 - Multi-provider routing
 - Production hardening

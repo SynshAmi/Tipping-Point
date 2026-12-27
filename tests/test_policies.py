@@ -6,6 +6,8 @@ from pathlib import Path
 import numpy as np
 import pytest
 
+from gateway.app import MIN_RETRIES_PER_WINDOW
+from tippingpoint.config import Config
 from tippingpoint.policies import (
     AdmissionControl,
     BackoffJitter,
@@ -87,6 +89,43 @@ def test_retry_budget_enforces_10_percent_cap() -> None:
     assert p.next_delay(1, 1.0, 5.0) == 5.0
     # 1 retry already used (1/10 = 10%); a 2nd retry would exceed 10% -> denied
     assert p.next_delay(1, 1.0, 5.0) is None
+
+
+def test_retry_budget_minimum_allowance_at_low_traffic() -> None:
+    p = RetryBudget(min_retries=3)
+    p.on_result(False, 1.0)
+    assert [p.next_delay(1, 1.0, 5.0) for _ in range(4)] == [5.0, 5.0, 5.0, None]
+    # The allowance comes back when the 10 s window has passed.
+    assert p.next_delay(1, 11.5, 5.0) == 5.0
+
+    default = RetryBudget()
+    default.on_result(False, 1.0)
+    assert default.next_delay(1, 1.0, 5.0) is None
+
+
+def test_retry_budget_minimum_stays_within_10_percent_at_e7d_load() -> None:
+    # E7d: 80% of 6000 RPM = 80 requests/s. Worst case: every one fails and asks to retry.
+    config = Config()
+    rate_s = config.baseline_utilization * config.rpm_limit / 60.0
+    p, default = RetryBudget(min_retries=MIN_RETRIES_PER_WINDOW), RetryBudget()
+    requests: list[float] = []
+    retries: list[float] = []
+    default_retries: list[float] = []
+    for i in range(int(rate_s * 60)):
+        now = i / rate_s
+        p.on_result(False, now)
+        default.on_result(False, now)
+        requests.append(now)
+        if p.next_delay(1, now, None) is not None:
+            retries.append(now)
+        if default.next_delay(1, now, None) is not None:
+            default_retries.append(now)
+        # The first 30 requests (under 0.4 s) are still low traffic.
+        if len(requests) >= 30:
+            in_window = [sum(t >= now - 10.0 for t in ts) for ts in (retries, requests)]
+            assert in_window[0] <= 0.10 * in_window[1]
+    # Once the first window has passed, the allowance adds nothing.
+    assert abs(len(retries) - len(default_retries)) <= MIN_RETRIES_PER_WINDOW
 
 
 def test_circuit_breaker_lifecycle() -> None:
