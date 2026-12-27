@@ -75,6 +75,18 @@ python -m uvicorn gateway.app:app \
   --workers 1
 ```
 
+The gateway starts in `passthrough`, which only forwards requests. Turn on the retry budget once it is running, and again after every restart:
+
+```bash
+curl -X POST http://127.0.0.1:8002/admin/policy -H "Content-Type: application/json" -d "{\"name\": \"retry_budget\"}"
+```
+
+In Windows PowerShell, use this instead:
+
+```powershell
+Invoke-RestMethod -Method Post http://127.0.0.1:8002/admin/policy -ContentType "application/json" -Body '{"name": "retry_budget"}'
+```
+
 Point your OpenAI client at `http://127.0.0.1:8002/v1` and check stats at `http://127.0.0.1:8002/admin/stats`.
 
 ### Dashboard (local dev)
