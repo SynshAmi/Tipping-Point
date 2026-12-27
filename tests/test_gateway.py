@@ -69,17 +69,22 @@ def test_retry_budget_rejects_excess_retries_without_upstream_call() -> None:
         assert r1.status_code == 429
         assert upstream_calls == 1
 
-        # 1 retry out of 1 request = 100% > 10% budget -> shed at gateway without upstream call.
+        # Low traffic: the minimum allowance lets 3 retries through per window.
+        for _ in range(3):
+            client.post("/v1/chat/completions", json=_payload(), headers={"X-Stainless-Retry-Count": "1"})
+        assert upstream_calls == 4
+
+        # The 4th is over both the allowance and 10% -> shed without an upstream call.
         r2 = client.post("/v1/chat/completions", json=_payload(), headers={"X-Stainless-Retry-Count": "1"})
         assert r2.status_code == 429
         assert r2.headers["Retry-After"] == "5"
         assert r2.headers["x-should-retry"] == "false"
-        assert upstream_calls == 1
+        assert upstream_calls == 4
 
         stats = client.get("/admin/stats").json()
-        assert stats["forwarded"] == 1
+        assert stats["forwarded"] == 4
         assert stats["shed_retries"] == 1
-        assert stats["upstream_429s"] == 1
+        assert stats["upstream_429s"] == 4
 
 
 def test_retry_after_jitter_widens_within_bounds() -> None:

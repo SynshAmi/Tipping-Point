@@ -83,17 +83,23 @@ class BackoffJitter(_BasePolicy):
 
 
 class RetryBudget(SdkDefault):
-    """SdkDefault delays, capped so retries in last 10 s <= 10% of requests."""
+    """SdkDefault delays, capped so retries in last 10 s <= 10% of requests.
+
+    min_retries is the number of retries always allowed per window, so that low
+    traffic can still retry.
+    """
 
     def __init__(
         self,
         max_retries: int = 2,
         window_s: float = 10.0,
         budget_fraction: float = 0.10,
+        min_retries: int = 0,
     ) -> None:
         super().__init__(max_retries=max_retries)
         self._window_s = window_s
         self._budget_fraction = budget_fraction
+        self._min_retries = min_retries
         self._request_times: deque[float] = deque()
         self._retry_times: deque[float] = deque()
 
@@ -115,10 +121,10 @@ class RetryBudget(SdkDefault):
         if delay is None:
             return None
         self._prune(now)
-        if (
-            len(self._retry_times) + 1
-            > self._budget_fraction * len(self._request_times)
-        ):
+        allowed = max(
+            self._min_retries, self._budget_fraction * len(self._request_times)
+        )
+        if len(self._retry_times) + 1 > allowed:
             return None
         self._retry_times.append(now)
         return delay

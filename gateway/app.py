@@ -17,12 +17,20 @@ from gateway.detector import MetastabilityDetector
 from tippingpoint.policies import RetryBudget
 
 
+# Retries always allowed per 10 s budget window. Below about 3 requests/s this is
+# more than the 10% share; above that it has no effect.
+MIN_RETRIES_PER_WINDOW = 3
+
 NON_RETRYABLE_CODES = frozenset({
     "insufficient_quota",
     "billing_hard_limit_reached",
     "spend_limit_exceeded",
     "quota_exceeded",
 })
+
+
+def _new_budget() -> RetryBudget:
+    return RetryBudget(min_retries=MIN_RETRIES_PER_WINDOW)
 
 
 def _is_non_retryable_429(content: bytes) -> bool:
@@ -68,7 +76,7 @@ def create_app(
 
     state: dict[str, Any] = {
         "policy": policy_name,
-        "budget": RetryBudget() if policy_name == "retry_budget" else None,
+        "budget": _new_budget() if policy_name == "retry_budget" else None,
         "retry_after_jitter_s": float(retry_after_jitter_s),
         "auto_protect": auto_protect or os.environ.get("GATEWAY_AUTO_PROTECT") == "1",
         "auto_protect_events": [],
@@ -196,7 +204,7 @@ def create_app(
             and detector.state == "metastable"
         ):
             state["policy"] = "retry_budget"
-            state["budget"] = RetryBudget()
+            state["budget"] = _new_budget()
             state["auto_protect_events"].append(
                 {"t_s": round(t_resp, 3), "from": "passthrough", "to": "retry_budget"}
             )
@@ -234,7 +242,7 @@ def create_app(
             raise HTTPException(status_code=400, detail=f"Unknown policy: {req.name!r}")
         if req.name != state["policy"]:
             state["policy"] = req.name
-            state["budget"] = RetryBudget() if req.name == "retry_budget" else None
+            state["budget"] = _new_budget() if req.name == "retry_budget" else None
         if req.retry_after_jitter_s is not None:
             state["retry_after_jitter_s"] = float(req.retry_after_jitter_s)
         if req.auto_protect is not None:
