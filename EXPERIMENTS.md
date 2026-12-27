@@ -373,7 +373,7 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 - Date: 2026-12-18
 - Status: logged
 - Question: Under identical workloads against `tippingpoint chaos` (`openai-documented`), how do 5 client setups (`sdk_default`, `sdk_tenacity`, `paced_queue`, `litellm_router`, `gateway`) compare?
-- Config + seed: `experiments/run_e11.py`, `180 s` runs, **1 job = 5 sequential LLM calls with a 60 s job deadline**, `80%` utilization, burst `0.1` capacity at `t=60 s` for `10 s`, seeds `1..3`. `openai-documented` at `600 RPM` / `700k TPM`. (`groq-measured` dropped: a `60 s` bucket at `80%` load holds `60 s` of capacity, so a `10–30 s` burst produces `0` `429`s; draining it requires a `>75 s` total blackout.) Stage E extra run: `spend-cap` (`insufficient_quota`) fault at `t=20 s` for `30 s` (`60 s` run, seed `1`).
+- Config + seed: `experiments/run_e11.py` (needs `pip install -e ".[e11]"`), `180 s` runs, **1 job = 5 sequential LLM calls with a 60 s job deadline**, `80%` utilization, burst `0.1` capacity at `t=60 s` for `10 s`, seeds `1..3`. `openai-documented` at `600 RPM` / `700k TPM`. (`groq-measured` dropped: a `60 s` bucket at `80%` load holds `60 s` of capacity, so a `10–30 s` burst produces `0` `429`s; draining it requires a `>75 s` total blackout.) Stage E extra run: `spend-cap` (`insufficient_quota`) fault at `t=20 s` for `30 s` (`60 s` run, seed `1`).
 - Result (`results/e11_summary.csv`, medians over 3 seeds; recovery reported only when sustained `>= 0.9` at end):
 
 | Preset | Setup | Completed | Abandoned | Att/job | Att/call | Recovery (s) | p95 (s) | Verdict |

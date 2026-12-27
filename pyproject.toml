@@ -20,6 +20,13 @@ dependencies = [
     "pyyaml",
 ]
 
+[project.optional-dependencies]
+# Client libraries that experiments/run_e11.py compares.
+e11 = [
+    "tenacity",
+    "litellm",
+]
+
 [project.scripts]
 tippingpoint = "tippingpoint.cli:main"
 
