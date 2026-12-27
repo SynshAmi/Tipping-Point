@@ -19,7 +19,7 @@ const PROVIDER_NOTES: Record<string, string> = {
   "openai-documented": "From OpenAI docs, not measured",
   "groq-measured": "Measured on the free tier, Dec 2026",
   "gemini-measured":
-    "Limits measured on the free tier, Dec 2026. Whether rejections count was inconclusive; this preset assumes they don't.",
+    "Limits measured on the free tier, Dec 2026. It kept accepting requests while we stayed over its limit, so this preset treats rejections as free.",
 };
 
 export function Setup({ dialog, settings, burst, onBurstChange, send }: Props) {

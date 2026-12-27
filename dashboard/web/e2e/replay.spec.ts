@@ -131,6 +131,6 @@ test("Provider selector switches presets and updates note", async ({ page }) => 
   await expect(page.locator(".main-button")).toHaveText("Start", { timeout: 10_000 });
 
   await select.selectOption("gemini-measured");
-  await expect(page.locator(".setup")).toContainText("Whether rejections count was inconclusive");
+  await expect(page.locator(".setup")).toContainText("It kept accepting requests while we stayed over its limit");
   await expect(page.locator(".main-button")).toHaveText("Start", { timeout: 10_000 });
 });

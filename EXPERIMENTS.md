@@ -422,9 +422,9 @@ Some numbers are only in this file, with no committed data behind them: E9 seeds
 | Provider / Model | Window & refill | Rejections count? | `Retry-After` / headers | Closest E9 mode |
 |---|---|---|---|---|
 | Groq (`qwen/qwen3.8-27b`) | `~10` token bucket, `1 token / 6.0 s` (`10 RPM`) | **No** (`idle` `[6.34,6.25,6.17]s` vs `hammer` `[6.20,3.14,6.67]s`, `rem_req` unchanged on 429) | `Retry-After: 6`; `x-ratelimit-limit-requests=100` (24h), `tpm=8000` | `bucket_free` (multi-s bucket) |
-| Gemini (`gemini-3.5-flash-lite`) | `~60 s` window (`15 RPM`, `58.1 s` to clear 15-req burst) | **Inconclusive** (first read as "No" from one repeat; see E10b, then E10c for the later answer) | None (no `Retry-After` or `x-ratelimit-*` headers) | `sliding_60s`, rejection cost unknown |
+| Gemini (`gemini-3.5-flash-lite`) | `~60 s` window (`15 RPM`, `58.1 s` to clear 15-req burst) | **Not seen to** (inconclusive in E10b; in E10c it kept accepting requests at a steady 2x the limit) | None (no `Retry-After` or `x-ratelimit-*` headers) | `sliding_60s`, rejections treated as free |
 
-- Conclusion: Groq does not debit quota on 429s and behaves like `bucket_free` (`10 RPM`, `Retry-After: 6`), which recovers without collapse in E9. Gemini behaves like a `~60 s` window (`15 RPM`, no `Retry-After`), but whether its rejections count is inconclusive. (Corrected after E10b. The first version said neither provider counts rejections.)
+- Conclusion: Groq does not debit quota on 429s and behaves like `bucket_free` (`10 RPM`, `Retry-After: 6`), which recovers without collapse in E9. Gemini behaves like a `~60 s` window (`15 RPM`, no `Retry-After`), and in E10c it kept accepting requests while constantly over the limit. A limit that fully resets each minute would look the same, so this does not show how Gemini counts rejections. (Corrected after E10b and E10c. The first version said neither provider counts rejections.)
 
 ### E10b: Gemini rerun, do rejections count?
 - Date: 2026-12-27
@@ -442,7 +442,7 @@ Some numbers are only in this file, with no committed data behind them: E9 seeds
 | 4 | not reached | not run | not run | Cap reached |
 | 5 | not run | not run | not run | Cap reached |
 
-- Conclusion: inconclusive. The idle wait alone varied from `3.7 s` to `21.2 s`, so a difference after hammering cannot be put down to the rejections. Read E10's "No" for Gemini as unconfirmed. The E10 Groq result is not affected. A clear answer needs a larger cap: 5 pairs at this rate take about 250 requests.
+- Conclusion: inconclusive. The idle wait alone varied from `3.7 s` to `21.2 s`, so a difference after hammering cannot be put down to the rejections. Read E10's "No" for Gemini as unconfirmed. The E10 Groq result is not affected. A clear answer needs a larger cap: 5 pairs at this rate take about 250 requests. E10c later answered it with a different method.
 
 ### E10c: Gemini at a steady 2x the limit
 - Date: 2026-12-27

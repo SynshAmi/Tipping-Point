@@ -1,6 +1,6 @@
 # Tipping Point
 
-Retry storms can keep an LLM app stuck long after the provider recovers, especially when rejected requests still count against your rate limit. OpenAI says they do. Groq, which we measured, doesn't. Check your provider, and test your app.
+Retry storms can keep an LLM app stuck long after the provider recovers, especially when rejected requests still count against your rate limit. OpenAI says they do. Groq doesn't count them, and Gemini kept accepting requests even while we stayed over its limit. Check your provider, and test your app.
 
 Live Lab: **https://tipping-point.pages.dev**
 
@@ -17,7 +17,7 @@ Live Lab: **https://tipping-point.pages.dev**
 ## What we found
 
 - **Rejected requests that count are the main cause:** when they use up your limit, retries kept the system stuck in every isolation run. A key cooldown, where the provider locks your API key after too many rejections, can also keep it stuck. With neither, it recovered on its own.
-- **Real free tiers differ from OpenAI's docs:** Groq's free tier does not count rejections against your limit, while OpenAI's docs say OpenAI does. We also tested Gemini's free tier, but the result was inconclusive.
+- **Real free tiers differ from OpenAI's docs:** Groq's free tier does not count rejections against your limit, while OpenAI's docs say OpenAI does. Gemini's free tier kept accepting requests while we stayed at twice its limit for 3 minutes, in both runs. A limit that fully resets each minute would look the same, so this does not show how Gemini counts rejections.
 - **Retries after capacity returns are the danger:** fixed retry delays synchronize waves that keep the system stuck; retries that give up early during a burst don't.
 - **Stacked retries collapse; pacing and budgets hold:** adding your own retry loop on top of the SDK was the worst setup tested, while a paced queue and the gateway stayed healthy.
 - **Shared retry budgets rescue stuck fleets:** the budget rescued every stuck run. Cutting traffic hard and then releasing the cap is one other way (4/5 runs). Jittered retry delays with load shedding, and a circuit breaker, also rescued 5/5.
