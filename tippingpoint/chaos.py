@@ -29,7 +29,7 @@ PRESETS: dict[str, dict[str, Any]] = {
         rpm_limit=10,
         tpm_limit=8000,
     ),
-    # Stage B (E10): Gemini gemini-3.5-flash-lite (~60s sliding, 429s free, no Retry-After)
+    # Stage B (E10): Gemini gemini-3.5-flash-lite (~60s sliding, no Retry-After; 429s assumed free, E10b inconclusive)
     "gemini-measured": dict(
         limiter="sliding",
         window_s=60.0,

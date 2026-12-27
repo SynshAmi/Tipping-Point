@@ -387,9 +387,9 @@ Some numbers are only in this file, with no committed data behind them: E9 seeds
 | Provider / Model | Window & refill | Rejections count? | `Retry-After` / headers | Closest E9 mode |
 |---|---|---|---|---|
 | Groq (`qwen/qwen3.8-27b`) | `~10` token bucket, `1 token / 6.0 s` (`10 RPM`) | **No** (`idle` `[6.34,6.25,6.17]s` vs `hammer` `[6.20,3.14,6.67]s`, `rem_req` unchanged on 429) | `Retry-After: 6`; `x-ratelimit-limit-requests=100` (24h), `tpm=8000` | `bucket_free` (multi-s bucket) |
-| Gemini (`gemini-3.5-flash-lite`) | `~60 s` window (`15 RPM`, `58.1 s` to clear 15-req burst) | **No** (`18` consecutive 429s did not extend `~60 s` window; `hammer_200s=[0,1]`) | None (no `Retry-After` or `x-ratelimit-*` headers) | `sliding_60s` + `free` (between `sliding_60s_debit` & `bucket_free`) |
+| Gemini (`gemini-3.5-flash-lite`) | `~60 s` window (`15 RPM`, `58.1 s` to clear 15-req burst) | **Inconclusive** (first read as "No" from one repeat; see E10b) | None (no `Retry-After` or `x-ratelimit-*` headers) | `sliding_60s`, rejection cost unknown |
 
-- Conclusion: Neither tested free-tier provider debits quota on 429s: Groq behaves like `bucket_free` (`10 RPM`, `Retry-After: 6`) and Gemini like `sliding_60s` + `free` (`15 RPM`, no `Retry-After`). Both recover without collapse in E9.
+- Conclusion: Groq does not debit quota on 429s and behaves like `bucket_free` (`10 RPM`, `Retry-After: 6`), which recovers without collapse in E9. Gemini behaves like a `~60 s` window (`15 RPM`, no `Retry-After`), but whether its rejections count is inconclusive. (Corrected after E10b. The first version said neither provider counts rejections.)
 
 ### E10b: Gemini rerun, do rejections count?
 - Date: 2026-12-27

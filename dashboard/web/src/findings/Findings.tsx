@@ -322,8 +322,8 @@ function Validation() {
               rejections, can also cause it. With neither, the system recovered on its own.
             </li>
             <li>
-              We measured two real providers, Groq and Gemini. Neither counts rejections.
-              OpenAI&apos;s docs say it does.
+              We measured Groq&apos;s free tier, and it doesn&apos;t count rejections. OpenAI&apos;s
+              docs say OpenAI does. We also tested Gemini, but the result was inconclusive.
             </li>
             <li>
               The danger is retries that land after capacity comes back. A fixed Retry-After keeps
@@ -343,8 +343,8 @@ function Validation() {
         <div className="finding-copy">
           <p className="finding-sentence">
             Retry storms can keep an LLM app stuck long after the provider recovers, especially
-            when rejected requests still count against your rate limit. OpenAI says they do. Groq
-            and Gemini, which we measured, don&apos;t. Check your provider, and test your app.
+            when rejected requests still count against your rate limit. OpenAI says they do. Groq,
+            which we measured, doesn&apos;t. Check your provider, and test your app.
           </p>
           <p>
             Full numbers and methods are on <a href={EXPERIMENTS_URL}>GitHub</a>.

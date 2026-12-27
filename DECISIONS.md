@@ -278,7 +278,7 @@ Format: decision · why · rejected alternatives.
 - **Finding:** Groq enforces a `~10`-request token bucket refilling at `1 token / 6 s` (`10 RPM`, `Retry-After: 6`), `8,000 TPM`, `100 RPD` (`14m24s` per request), and **does not debit quota on 429s** (`idle` `6.25 s` vs `hammer` `6.20 s`, `x-ratelimit-remaining-requests` unchanged on 429). This maps closest to `bucket_free` (with multi-second bucket capacity), confirming that `failed_costs_quota=True` is an OpenAI-documented policy rather than universal across providers.
 
 ### D51: Rejection debiting is the main property for collapse (E10)
-- **Why:** Both Groq (`bucket_free`, `10 RPM`) and Gemini (`sliding_60s` + `free`, `15 RPM`) do not debit quota on `429` rejections, whereas OpenAI documents that unsuccessful requests count toward per-minute limits (`D29`).
+- **Why:** Groq (`bucket_free`, `10 RPM`) does not debit quota on `429` rejections (Gemini was tested too, but E10b was inconclusive), whereas OpenAI documents that unsuccessful requests count toward per-minute limits (`D29`).
 - **Decision:** Treat whether a provider debits rejected requests (`reject_cost="debit"` vs `"free"`) as the main property deciding how likely retry-driven metastability is, not the only one: key cooldown alone also caused collapse (E2 and E3); E9 shows `bucket_free` and `sliding_60s` never tip (`0/5`), while `debit` modes tip across 1 s buckets and 10 s sliding windows.
 
 ### D52: What the gateway changes in forwarded responses
