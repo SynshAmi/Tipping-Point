@@ -4,8 +4,9 @@ import json
 from pathlib import Path
 from typing import Any
 
-from dashboard.server.live import LIVE_DURATION_S, LiveRun
+from dashboard.server.live import LIVE_DURATION_S, PROVIDER_PRESETS, LiveRun
 from tippingpoint.config import Config
+from tippingpoint.policies import SdkDefault
 
 FIXTURE_PATH = (
     Path(__file__).parents[1] / "dashboard" / "web" / "e2e" / "fixtures" / "parity.json"
@@ -100,7 +101,7 @@ SCENARIOS: list[dict[str, Any]] = [
             "reject_cost": "free",
             "failed_costs_quota": False,
             "debt_floor_s": 0.0,
-            "retry_after_s": 0.0,
+            "retry_after_s": None,
             "burst_enabled": False,
         },
         "burst_at": 10,
@@ -140,3 +141,12 @@ def test_generate_and_verify_parity_fixtures() -> None:
     FIXTURE_PATH.parent.mkdir(parents=True, exist_ok=True)
     FIXTURE_PATH.write_text(json.dumps(out, indent=2) + "\n", encoding="utf-8")
     assert FIXTURE_PATH.exists()
+
+
+def test_gemini_preset_uses_the_sdk_fallback_delays() -> None:
+    preset = PROVIDER_PRESETS["gemini-measured"]
+    replay = next(sc for sc in SCENARIOS if sc["name"] == "preset_gemini_measured")["replay"]
+    assert {k: replay[k] for k in preset} == preset
+    policy = SdkDefault()
+    delays = [policy.next_delay(n, 0.0, preset["retry_after_s"]) for n in (1, 2)]
+    assert delays == [0.5, 1.0]

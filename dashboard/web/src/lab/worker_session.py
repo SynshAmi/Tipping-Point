@@ -87,6 +87,9 @@ def _validate_replay(raw_json: str) -> dict[str, Any]:
     ):
         if key in data and data[key] is not None:
             cleaned[key] = data[key]
+    # Here null means something: the provider sends no Retry-After header.
+    if "retry_after_s" in data:
+        cleaned["retry_after_s"] = data["retry_after_s"]
     return cleaned
 
 
