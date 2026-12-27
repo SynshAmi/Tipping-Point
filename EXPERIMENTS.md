@@ -31,10 +31,13 @@ Some numbers are only in this file, with no committed data behind them: E9 seeds
 | E7b | Does gateway v0 with subprocess isolation and fail-fast shed pass E7? | 3 | logged |
 | E7c | Does gateway v0 rescue stuck runs (Config 5) after fixing `httpx` stall? | 3 | logged |
 | E7d | Do the E7b prevention and overhead results hold with the current `httpx2` gateway client? | 3 | logged |
+| E7e | Do the E7d gateway results hold on the current gateway code (v2.0.2)? | 3 | logged |
 | E8 | Does the gateway detector catch metastability with 0 false alarms and trigger `auto_protect`? | 3 | logged |
+| E8b | Does the E8 automatic recovery hold on the current gateway code (v2.0.2)? | 3 | logged |
 | E9 | How sensitive is the tipping-point and rescue result to rate-limiter accounting assumptions? | A | logged |
 | E10 | How does a real free-tier provider's rate limiter behave (window, 429 cost, headers)? | B | logged |
 | E10b | Do rejections count on the Gemini free tier (more pairs)? | B | logged (inconclusive) |
+| E10c | Do rejections count on Gemini at a steady 2x the limit? | B | logged (free) |
 | E11 | How do 5 real client setups compare on the `tippingpoint chaos` proxy? | D/E | logged |
 | E12 | What is the detector's false-alarm rate over >= 6 h of normal and spiky traffic? | E | logged |
 | E13 | Does Retry-After (fixed 5 s, random 1–10 s, or missing) change whether E2 tips? | E | logged |
@@ -326,6 +329,23 @@ Some numbers are only in this file, with no committed data behind them: E9 seeds
 
 - Conclusion: the E7b result holds. The gateway kept 100% of direct throughput at normal load and prevented collapse in 3/3 runs (recovery `16.0 s` in each). The `+0.005 s` is one seed differing by `0.015 s`; the other two seeds were identical. The p95 values move in steps of about `0.015 s`, so treat the added latency as too small for this setup to measure, not as an exact figure. Rescue from a stuck state was not rerun here (see E7c).
 
+### E7e: E7d gateway runs on the current gateway
+- Date: 2026-12-27
+- Status: logged
+- Question: after E7d the gateway changed (compression headers, `min_retries=3` per 10 s window). Do the E7d gateway results still hold?
+- Config + seed: the gateway half of E7d, unchanged (`retry_budget`, normal and burst, seeds `1..3`), one run at a time (`experiments/run_e7e.py`, raw JSONs in `results/real/e7e_*.json`). The gateway code is the same as in v2.0.2. The E7d direct runs were not repeated, because that path does not use the gateway.
+- Prediction: none written before running.
+- Result (means over 3 seeds, same measures as E7d):
+
+| Load | Run | Throughput (tasks/s) | p95 (s) | Recovery (s) | Stuck |
+|---|---|---|---|---|---|
+| Normal | E7d gateway (old) | 16.090 | 5.328 | | 0/3 |
+| Normal | E7e gateway (new) | 16.090 | 5.328 | | 0/3 |
+| Burst | E7d gateway (old) | 15.490 | 5.328 | 16 / 16 / 16 | 0/3 |
+| Burst | E7e gateway (new) | 15.491 | 5.328 | 16 / 16 / 16 | 0/3 |
+
+- Conclusion: the E7d gateway results hold on the current code. The direct numbers used for comparison come from the earlier E7d session.
+
 ### E8 — Gateway v1 metastability detector and `auto_protect`
 - Date: 2026-12-17
 - Status: logged
@@ -345,6 +365,21 @@ Some numbers are only in this file, with no committed data behind them: E9 seeds
 
 - Conclusion: **PASS** — the detector catches collapse `~28 s` after burst end with `0/3` false alarms, and `auto_protect` rescues `3/3` runs (median recovery `42.0 s` from burst end, `~13–14 s` after switching).
 - Timing split (`e8_c_autoprotect_s1..3`): `42.0 s` median total = `28.00 s` detection after burst end (`29.22 s`, `28.00 s`, `26.06 s`) + `13.94 s` recovery after switch (`12.78 s`, `14.00 s`, `13.94 s`).
+
+### E8b: E8 automatic recovery on the current gateway
+- Date: 2026-12-27
+- Status: logged
+- Question: does `auto_protect` still rescue every run on the current gateway code?
+- Config + seed: E8 case (c), unchanged (`passthrough` + `auto_protect` + burst `0.2` for `10 s`, seeds `1..3`), one run at a time (`experiments/run_e7e.py e8b`, raw JSONs in `results/real/e8b_*.json`). Cases (a) and (b) were not rerun.
+- Prediction: none written before running.
+- Result (seconds, seeds 1 / 2 / 3):
+
+| Run | Stuck | Burst end to switch | Switch to recovery | Total recovery | Median total |
+|---|---|---|---|---|---|
+| E8 (old) | 0/3 | 29.2 / 28.0 / 26.1 | 12.8 / 14.0 / 13.9 | 42 / 42 / 40 | 42 |
+| E8b (new) | 0/3 | 27.4 / 28.0 / 28.0 | 12.6 / 14.0 / 12.0 | 40 / 42 / 40 | 40 |
+
+- Conclusion: automatic recovery holds, 3/3 rescued. The 2 s lower median is within the spread between seeds, so it is not an improvement.
 
 ### E9 — Rate-limiter accounting sensitivity audit
 - Date: 2026-12-18
@@ -387,9 +422,9 @@ Some numbers are only in this file, with no committed data behind them: E9 seeds
 | Provider / Model | Window & refill | Rejections count? | `Retry-After` / headers | Closest E9 mode |
 |---|---|---|---|---|
 | Groq (`qwen/qwen3.8-27b`) | `~10` token bucket, `1 token / 6.0 s` (`10 RPM`) | **No** (`idle` `[6.34,6.25,6.17]s` vs `hammer` `[6.20,3.14,6.67]s`, `rem_req` unchanged on 429) | `Retry-After: 6`; `x-ratelimit-limit-requests=100` (24h), `tpm=8000` | `bucket_free` (multi-s bucket) |
-| Gemini (`gemini-3.5-flash-lite`) | `~60 s` window (`15 RPM`, `58.1 s` to clear 15-req burst) | **Inconclusive** (first read as "No" from one repeat; see E10b) | None (no `Retry-After` or `x-ratelimit-*` headers) | `sliding_60s`, rejection cost unknown |
+| Gemini (`gemini-3.5-flash-lite`) | `~60 s` window (`15 RPM`, `58.1 s` to clear 15-req burst) | **Not seen to** (inconclusive in E10b; in E10c it kept accepting requests at a steady 2x the limit) | None (no `Retry-After` or `x-ratelimit-*` headers) | `sliding_60s`, rejections treated as free |
 
-- Conclusion: Groq does not debit quota on 429s and behaves like `bucket_free` (`10 RPM`, `Retry-After: 6`), which recovers without collapse in E9. Gemini behaves like a `~60 s` window (`15 RPM`, no `Retry-After`), but whether its rejections count is inconclusive. (Corrected after E10b. The first version said neither provider counts rejections.)
+- Conclusion: Groq does not debit quota on 429s and behaves like `bucket_free` (`10 RPM`, `Retry-After: 6`), which recovers without collapse in E9. Gemini behaves like a `~60 s` window (`15 RPM`, no `Retry-After`), and in E10c it kept accepting requests while constantly over the limit. A limit that fully resets each minute would look the same, so this does not show how Gemini counts rejections. (Corrected after E10b and E10c. The first version said neither provider counts rejections.)
 
 ### E10b: Gemini rerun, do rejections count?
 - Date: 2026-12-27
@@ -407,7 +442,35 @@ Some numbers are only in this file, with no committed data behind them: E9 seeds
 | 4 | not reached | not run | not run | Cap reached |
 | 5 | not run | not run | not run | Cap reached |
 
-- Conclusion: inconclusive. The idle wait alone varied from `3.7 s` to `21.2 s`, so a difference after hammering cannot be put down to the rejections. Read E10's "No" for Gemini as unconfirmed. The E10 Groq result is not affected. A clear answer needs a larger cap: 5 pairs at this rate take about 250 requests.
+- Conclusion: inconclusive. The idle wait alone varied from `3.7 s` to `21.2 s`, so a difference after hammering cannot be put down to the rejections. Read E10's "No" for Gemini as unconfirmed. The E10 Groq result is not affected. A clear answer needs a larger cap: 5 pairs at this rate take about 250 requests. E10c later answered it with a different method.
+
+### E10c: Gemini at a steady 2x the limit
+- Date: 2026-12-27
+- Status: logged
+- Question: do rejected requests count against the Gemini free-tier limit?
+- Config: `experiments/run_e10c.py`, `gemini-3.5-flash-lite`, free tier. `30` requests/min (2x the `15 RPM` limit) for 3 minutes, then `90 s` of silence and one last request. 2 runs, `91` requests each.
+- Why this is cleaner than E10b: at 2x the limit, a limiter that counts rejections never gets room again, so successes drop to about zero. One that doesn't count them keeps accepting about `15` per minute.
+- Decision rule (written and committed before any Gemini run; minute 1 is ignored):
+  - **Free:** at least 70% of the limit (`11` or more) succeed in minute 2 and in minute 3.
+  - **Counted:** at most 20% of the limit (`3` or fewer) succeed in minute 2 and in minute 3, and the request after the silence succeeds, so it was not a daily limit.
+  - **Inconclusive:** everything else. Also if under 95% of requests got a 200 or a 429, or if minute 2 or 3 has fewer than 5 rejections.
+  - Both runs must agree. Otherwise the answer is inconclusive.
+- Check on the mock first (60 s window, real HTTP): the rule was right in both cases. Data in `results/e10c_mock_free.csv` and `results/e10c_mock_debit.csv`.
+- Result (`results/e10c_gemini_r1.csv`, `results/e10c_gemini_r2.csv`; runs started 26 minutes apart, 182 requests in total):
+
+| Run | 200s in minute 1 / 2 / 3 | 429s in minute 1 / 2 / 3 | 200 after silence | Verdict |
+|---|---|---|---|---|
+| Mock, rejections free | 15 / 15 / 15 | 15 / 15 / 15 | yes | free |
+| Mock, rejections counted | 15 / 0 / 0 | 15 / 30 / 30 | yes | counted |
+| Gemini run 1 | 19 / 18 / 17 | 12 / 12 / 12 | yes | free |
+| Gemini run 2 | 18 / 18 / 17 | 12 / 12 / 13 | yes | free |
+
+- Counting detail: the script measures minutes from the first recorded send (`0.016 s`), so in run 1 the sends at `60.0 s` and `120.0 s` fall into the minute before. Counted by the planned schedule, run 1 is 18 / 18 / 18. The verdict is the same.
+- Conclusion: **free**, by the rule written beforehand, in both runs. Being over the limit all the time did not stop Gemini from accepting a full share of requests every minute.
+- Limits of this result:
+  - Successes came mostly in a block at the start of each minute. That fits a sliding window that ignores rejections, but also a fixed window that resets each minute. In a fixed window, rejections could be counted and still have no effect after the reset. So the result shows that rejections do not keep the limit exhausted, not how Gemini counts them internally.
+  - Gemini accepted `17` to `19` per minute, a little above the nominal `15`. The reason is unknown.
+  - One model, one free-tier project, one evening. Paid tiers and token limits were not tested.
 
 ### E11 — Client comparison on the `tippingpoint chaos` proxy
 - Date: 2026-12-18

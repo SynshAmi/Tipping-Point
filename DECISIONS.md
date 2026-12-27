@@ -13,7 +13,7 @@ Format: decision · why · rejected alternatives.
 ### D3 — No real LLM providers for experiments
 - **Why:** can't control their rate limiting, results don't repeat, may break terms of service, costs money.
 - **Rejected:** triggering 429s on OpenAI/Gemini. Mock rules follow their documented behavior instead.
-- **Later exception:** E10 and E10b probed the Groq and Gemini free tiers with at most 150 requests per run. No agent fleet runs against them.
+- **Later exception:** E10, E10b and E10c probed the Groq and Gemini free tiers with at most 150 requests per run. No agent fleet runs against them.
 
 ### D4 — Metastable = not recovered within 300 s after burst end
 - **Why:** fixed before experiments so the definition can't be bent to fit results.
@@ -278,8 +278,9 @@ Format: decision · why · rejected alternatives.
 - **Finding:** Groq enforces a `~10`-request token bucket refilling at `1 token / 6 s` (`10 RPM`, `Retry-After: 6`), `8,000 TPM`, `100 RPD` (`14m24s` per request), and **does not debit quota on 429s** (`idle` `6.25 s` vs `hammer` `6.20 s`, `x-ratelimit-remaining-requests` unchanged on 429). This maps closest to `bucket_free` (with multi-second bucket capacity), confirming that `failed_costs_quota=True` is an OpenAI-documented policy rather than universal across providers.
 
 ### D51: Rejection debiting is the main property for collapse (E10)
-- **Why:** Groq (`bucket_free`, `10 RPM`) does not debit quota on `429` rejections (Gemini was tested too, but E10b was inconclusive), whereas OpenAI documents that unsuccessful requests count toward per-minute limits (`D29`).
+- **Why:** Groq (`bucket_free`, `10 RPM`) does not debit quota on `429` rejections (Gemini kept accepting requests at a steady 2x its limit, E10c), whereas OpenAI documents that unsuccessful requests count toward per-minute limits (`D29`).
 - **Decision:** Treat whether a provider debits rejected requests (`reject_cost="debit"` vs `"free"`) as the main property deciding how likely retry-driven metastability is, not the only one: key cooldown alone also caused collapse (E2 and E3); E9 shows `bucket_free` and `sliding_60s` never tip (`0/5`), while `debit` modes tip across 1 s buckets and 10 s sliding windows.
+- **Limit of the Gemini result:** a limit that fully resets each minute would look the same even if it counted rejections. E10c shows that rejections do not keep the limit exhausted, not how Gemini counts them.
 
 ### D52: What the gateway changes in forwarded responses
 - **Billing errors:** a 429 that can never succeed (for example `insufficient_quota`) gets `x-should-retry: false`, in both `passthrough` and `retry_budget`, so the SDK stops retrying it.

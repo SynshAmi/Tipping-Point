@@ -97,6 +97,8 @@ class LimiterProber:
             raise SafetyStop(f"Stopping on HTTP {status}: {resp.text[:200]}")
         if status == 429 and "limit: 0" in resp.text:
             raise SafetyStop(f"Stopping on 429 limit: 0: {resp.text[:200]}")
+        if status == 429 and ("PerDay" in resp.text or "per day" in resp.text):
+            raise SafetyStop(f"Stopping on a daily limit: {resp.text[:200]}")
         if status >= 500:
             self._streak_5xx += 1
             if self._streak_5xx >= 3:
