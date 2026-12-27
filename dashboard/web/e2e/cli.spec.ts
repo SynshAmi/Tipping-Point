@@ -13,6 +13,7 @@ test("page loads with all three tool guides and example report", async ({ page }
     "Gateway",
   ]);
   await expect(page.locator("main")).toContainText("tippingpoint.analyze");
+  await expect(page.locator("main")).toContainText('-d "{\\"name\\": \\"retry_budget\\"}"');
   await expect(page.getByLabel("Example probe output")).toContainText("bucket_free");
   await expect(page.getByLabel("Example chaos report")).toContainText('"verdict": "HEALTHY"');
 });

@@ -124,7 +124,7 @@ def analyze_setup(
         },
         "validation": {
             "e5": "Same verdict as the simulation in all 12 real-HTTP runs with the official OpenAI SDK; median recovery identical at 1 s resolution.",
-            "e7b_e7c": "The gateway prevented 3/3 and rescued 3/3 collapses; normal-load throughput 100% of direct, +0.03 s p95.",
+            "e7b_e7c": "The gateway prevented 3/3 and rescued 3/3 collapses; normal-load throughput 100% of direct, +0.005 s p95 (E7d).",
             "failed_costs_quota_source": OPENAI_RATE_LIMITS_URL,
             "limitations": LIMITATIONS,
         },

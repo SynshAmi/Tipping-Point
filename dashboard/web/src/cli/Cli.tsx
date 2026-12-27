@@ -41,6 +41,9 @@ const GATEWAY_CMDS = [
   "python -m uvicorn gateway.app:app --port 8002 --workers 1",
 ];
 
+const GATEWAY_PROTECT_CMD =
+  'curl -X POST http://127.0.0.1:8002/admin/policy -H "Content-Type: application/json" -d "{\\"name\\": \\"retry_budget\\"}"';
+
 const GATEWAY_CLIENT = 'OpenAI(base_url="http://127.0.0.1:8002/v1", api_key="your-key")';
 const GATEWAY_CHECK = "curl localhost:8002/admin/stats";
 
@@ -175,6 +178,11 @@ export function Cli() {
             <li>
               <strong>Start the gateway.</strong> Set your upstream URL and launch the proxy.
               <TerminalBlock commands={GATEWAY_CMDS} />
+            </li>
+            <li>
+              <strong>Turn on the retry budget.</strong> The gateway starts by only forwarding
+              requests, so protection is off until you run this. Run it again after every restart.
+              <TerminalBlock commands={[GATEWAY_PROTECT_CMD]} />
             </li>
             <li>
               <strong>Point your app at http://127.0.0.1:8002/v1.</strong> No other code changes are

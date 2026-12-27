@@ -317,8 +317,9 @@ function Validation() {
         <div className="finding-figure">
           <ul>
             <li>
-              Collapse only happens when rejected requests still count against your rate limit.
-              When they don&apos;t, the system recovers on its own.
+              Rejected requests that still count against your rate limit are the main cause of
+              collapse. A key cooldown, where the provider locks your API key after too many
+              rejections, can also cause it. With neither, the system recovered on its own.
             </li>
             <li>
               We measured two real providers, Groq and Gemini. Neither counts rejections.
@@ -340,9 +341,9 @@ function Validation() {
         </div>
         <div className="finding-copy">
           <p className="finding-sentence">
-            Retry storms can keep an LLM app stuck long after the provider recovers, but only if
-            rejected requests still count against your rate limit. OpenAI says they do. Groq and
-            Gemini, which we measured, don&apos;t. Check your provider, and test your app.
+            Retry storms can keep an LLM app stuck long after the provider recovers, especially
+            when rejected requests still count against your rate limit. OpenAI says they do. Groq
+            and Gemini, which we measured, don&apos;t. Check your provider, and test your app.
           </p>
           <p>
             Full numbers and methods are on <a href={EXPERIMENTS_URL}>GitHub</a>.
