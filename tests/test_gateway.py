@@ -1,5 +1,8 @@
 """Tests for gateway v0."""
 
+import gzip
+import json
+
 from fastapi.testclient import TestClient
 import httpx2 as httpx
 import openai
@@ -166,3 +169,25 @@ def test_detector_metrics_and_auto_protect() -> None:
         assert [c["to"] for c in m2["state_changes"]] == ["at_risk", "metastable"]
 
 
+def test_gzip_upstream_reply_decodes_on_the_client() -> None:
+    seen: list[str] = []
+
+    def handler(request: httpx.Request) -> httpx.Response:
+        seen.append(request.headers["accept-encoding"])
+        return httpx.Response(
+            200,
+            content=gzip.compress(json.dumps({"id": "zipped"}).encode()),
+            headers={"Content-Encoding": "gzip", "Content-Type": "application/json"},
+        )
+
+    gw = create_app(upstream_url="http://mock.local", transport=httpx.MockTransport(handler))
+    with TestClient(gw) as client:
+        r = client.post(
+            "/v1/chat/completions",
+            json=_payload(),
+            headers={"Accept-Encoding": "gzip, made-up-encoding"},
+        )
+    assert r.json() == {"id": "zipped"}
+    assert "content-encoding" not in r.headers
+    # The client's list is not forwarded: it may name encodings the gateway cannot decode.
+    assert "gzip" in seen[0] and "made-up-encoding" not in seen[0]

@@ -156,10 +156,11 @@ def create_app(
             state["client"] = _make_client()
         client: httpx.AsyncClient = state["client"]
 
+        # Without accept-encoding here, httpx asks only for encodings it can decode.
         forward_headers = {
             k: v
             for k, v in request.headers.items()
-            if k.lower() not in ("host", "content-length")
+            if k.lower() not in ("host", "content-length", "accept-encoding")
         }
         state["forwarded"] += 1
         try:
@@ -200,10 +201,12 @@ def create_app(
                 {"t_s": round(t_resp, 3), "from": "passthrough", "to": "retry_budget"}
             )
 
+        # upstream_resp.content is already decoded, so content-encoding no longer applies.
         resp_headers = {
             k: v
             for k, v in upstream_resp.headers.items()
-            if k.lower() not in ("content-length", "transfer-encoding", "connection")
+            if k.lower()
+            not in ("content-length", "content-encoding", "transfer-encoding", "connection")
         }
         if non_retryable:
             resp_headers = {
