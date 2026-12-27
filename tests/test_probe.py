@@ -4,6 +4,7 @@ import csv
 from pathlib import Path
 from typing import Any
 
+import httpx2
 import pytest
 
 from realhttp import probe
@@ -51,8 +52,9 @@ def test_recorded_groq_data_is_bucket_free(rpm: int) -> None:
     assert probe.classify_mode(p1, p2, rpm) == "bucket_free"
 
 
-def test_recorded_gemini_data_is_inconclusive() -> None:
-    p1, p2 = _recorded("results/e10_gemini.csv")
+@pytest.mark.parametrize("name", ["e10_gemini", "e10b_gemini"])
+def test_recorded_gemini_data_is_inconclusive(name: str) -> None:
+    p1, p2 = _recorded(f"results/{name}.csv")
     assert probe.rejections_count(p2) is None
     assert probe.classify_mode(p1, p2, 15) == "inconclusive"
 
@@ -119,3 +121,17 @@ def test_mock_modes_are_identified(
     prober = _MockProber(Provider(probe.mock_config(kw)), clock)
     p1, p2 = probe.probe_mock_mode(prober, name)
     assert probe.classify_mode(p1, p2, probe.MOCK_RPM) == name
+
+
+def test_request_cap_stops_before_an_extra_request() -> None:
+    sent = []
+
+    def handler(request: httpx2.Request) -> httpx2.Response:
+        sent.append(request)
+        return httpx2.Response(200, json={})
+
+    prober = probe.LimiterProber("http://mock.local", "k", "m", max_requests=2)
+    prober.client = httpx2.Client(transport=httpx2.MockTransport(handler))
+    p2 = probe.run_p2_debit(prober, rpm_limit=600, reps=5, gap_s=0.0)
+    assert len(sent) == 2
+    assert probe.rejections_count(p2) is None

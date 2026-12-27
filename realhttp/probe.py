@@ -44,6 +44,10 @@ class SafetyStop(RuntimeError):
     """Raised on non-rate-limit auth/billing errors or 5xx streaks."""
 
 
+class RequestCapReached(RuntimeError):
+    """Raised instead of sending a request over the cap."""
+
+
 class LimiterProber:
     """Sends tiny chat-completion requests and logs status + rate-limit headers."""
 
@@ -53,7 +57,9 @@ class LimiterProber:
         api_key: str,
         model: str,
         timeout_s: float = 15.0,
+        max_requests: int | None = None,
     ) -> None:
+        self.max_requests = max_requests
         self.url = base_url.rstrip("/") + "/chat/completions"
         self.model = model
         self.client = httpx2.Client(
@@ -66,11 +72,15 @@ class LimiterProber:
         self.records: list[ProbeRecord] = []
         self._t0 = time.monotonic()
         self._streak_5xx = 0
+        self.n_sent = 0
 
     def close(self) -> None:
         self.client.close()
 
     def send_one(self, phase: str, arm: str = "", rep: int = 0) -> ProbeRecord:
+        if self.max_requests is not None and self.n_sent >= self.max_requests:
+            raise RequestCapReached(f"Stopping at the cap of {self.max_requests} requests")
+        self.n_sent += 1
         t_req = time.monotonic() - self._t0
         resp = self.client.post(
             self.url,
@@ -194,34 +204,37 @@ def run_p2_debit(
     hammer_times: list[float | None] = []
     hammer_200_counts: list[int | None] = []
 
-    for rep in range(1, reps + 1):
-        t_idle = None
-        if _exhaust_limit(prober, rpm_limit, "P2", "idle", rep):
-            t_idle = _poll_until_200(prober, idle_poll_s, max_wait_s, "P2", "idle", rep)
-        idle_times.append(t_idle)
-        time.sleep(gap_s)
-
-        if not _exhaust_limit(prober, rpm_limit, "P2", "hammer", rep):
-            hammer_200_counts.append(None)
-            hammer_times.append(None)
+    try:
+        for rep in range(1, reps + 1):
+            t_idle = None
+            if _exhaust_limit(prober, rpm_limit, "P2", "idle", rep):
+                t_idle = _poll_until_200(prober, idle_poll_s, max_wait_s, "P2", "idle", rep)
+            idle_times.append(t_idle)
             time.sleep(gap_s)
-            continue
-        h_start = time.monotonic()
-        h_200 = 0
-        h_n = 0
-        while (time.monotonic() - h_start) < hammer_s:
-            target = h_start + h_n * hammer_interval_s
-            now = time.monotonic()
-            if target > now:
-                time.sleep(target - now)
-            rec = prober.send_one("P2", arm="hammer", rep=rep)
-            h_n += 1
-            if rec.status == 200:
-                h_200 += 1
-        hammer_200_counts.append(h_200)
-        t_ham = _poll_until_200(prober, hammer_poll_s, max_wait_s, "P2", "hammer", rep)
-        hammer_times.append(t_ham)
-        time.sleep(gap_s)
+
+            if not _exhaust_limit(prober, rpm_limit, "P2", "hammer", rep):
+                hammer_200_counts.append(None)
+                hammer_times.append(None)
+                time.sleep(gap_s)
+                continue
+            h_start = time.monotonic()
+            h_200 = 0
+            h_n = 0
+            while (time.monotonic() - h_start) < hammer_s:
+                target = h_start + h_n * hammer_interval_s
+                now = time.monotonic()
+                if target > now:
+                    time.sleep(target - now)
+                rec = prober.send_one("P2", arm="hammer", rep=rep)
+                h_n += 1
+                if rec.status == 200:
+                    h_200 += 1
+            hammer_200_counts.append(h_200)
+            t_ham = _poll_until_200(prober, hammer_poll_s, max_wait_s, "P2", "hammer", rep)
+            hammer_times.append(t_ham)
+            time.sleep(gap_s)
+    except RequestCapReached as exc:
+        print(exc, "- the last pair is incomplete", flush=True)
 
     return {
         "idle_times_s": idle_times,
@@ -389,6 +402,8 @@ def main() -> None:
     parser.add_argument("--rpm", type=float, default=30.0)
     parser.add_argument("--p1-s", type=float, default=120.0)
     parser.add_argument("--reps", type=int, default=3)
+    parser.add_argument("--pairs-only", action="store_true", help="skip P1")
+    parser.add_argument("--max-requests", type=int, default=None)
     parser.add_argument("--api-key-env", default="GROQ_API_KEY")
     parser.add_argument("--out", type=Path, default=Path("results/e10_probe.csv"))
     args = parser.parse_args()
@@ -401,11 +416,15 @@ def main() -> None:
     if not api_key:
         raise SystemExit(f"Missing {args.api_key_env} in environment or .env")
 
-    prober = LimiterProber(args.base_url, api_key, args.model)
+    prober = LimiterProber(
+        args.base_url, api_key, args.model, max_requests=args.max_requests
+    )
     try:
-        p1 = run_p1_window(prober, rpm_limit=args.rpm, duration_s=args.p1_s)
-        print("P1:", p1, flush=True)
-        time.sleep(65.0)
+        p1 = None
+        if not args.pairs_only:
+            p1 = run_p1_window(prober, rpm_limit=args.rpm, duration_s=args.p1_s)
+            print("P1:", p1, flush=True)
+            time.sleep(65.0)
         p2 = run_p2_debit(
             prober,
             rpm_limit=args.rpm,
@@ -416,9 +435,10 @@ def main() -> None:
             poll_interval_s=3.0,
         )
         print("P2:", p2, "total_reqs:", len(prober.records), flush=True)
-        inferred = classify_mode(p1, p2, rpm_limit=args.rpm)
         print("Rejections count against the limit:", _count_text(rejections_count(p2)), flush=True)
-        print("Closest limiter mode:", inferred, flush=True)
+        if p1 is not None:
+            inferred = classify_mode(p1, p2, rpm_limit=args.rpm)
+            print("Closest limiter mode:", inferred, flush=True)
     finally:
         save_records(prober.records, args.out)
         prober.close()

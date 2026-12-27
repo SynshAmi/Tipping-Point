@@ -34,6 +34,7 @@ Some numbers are only in this file, with no committed data behind them: E9 seeds
 | E8 | Does the gateway detector catch metastability with 0 false alarms and trigger `auto_protect`? | 3 | logged |
 | E9 | How sensitive is the tipping-point and rescue result to rate-limiter accounting assumptions? | A | logged |
 | E10 | How does a real free-tier provider's rate limiter behave (window, 429 cost, headers)? | B | logged |
+| E10b | Do rejections count on the Gemini free tier (more pairs)? | B | logged (inconclusive) |
 | E11 | How do 5 real client setups compare on the `tippingpoint chaos` proxy? | D/E | logged |
 | E12 | What is the detector's false-alarm rate over >= 6 h of normal and spiky traffic? | E | logged |
 | E13 | Does Retry-After (fixed 5 s, random 1–10 s, or missing) change whether E2 tips? | E | logged |
@@ -389,6 +390,24 @@ Some numbers are only in this file, with no committed data behind them: E9 seeds
 | Gemini (`gemini-3.5-flash-lite`) | `~60 s` window (`15 RPM`, `58.1 s` to clear 15-req burst) | **No** (`18` consecutive 429s did not extend `~60 s` window; `hammer_200s=[0,1]`) | None (no `Retry-After` or `x-ratelimit-*` headers) | `sliding_60s` + `free` (between `sliding_60s_debit` & `bucket_free`) |
 
 - Conclusion: Neither tested free-tier provider debits quota on 429s: Groq behaves like `bucket_free` (`10 RPM`, `Retry-After: 6`) and Gemini like `sliding_60s` + `free` (`15 RPM`, no `Retry-After`). Both recover without collapse in E9.
+
+### E10b: Gemini rerun, do rejections count?
+- Date: 2026-12-27
+- Status: logged (inconclusive)
+- Question: E10's "No" for Gemini rested mainly on one repeat. Does it hold over 5 idle/hammer pairs?
+- Config + seed: `gemini-3.5-flash-lite`, free tier, `realhttp/probe.py --pairs-only --reps 5 --max-requests 150`, otherwise as E10 (`6 s` hammer, `65 s` gaps, `3 s` polls). Raw data in `results/e10b_gemini.csv`.
+- Prediction: none written before running.
+- Result: the cap of `150` requests was reached during pair 4, because each arm needs `15` to `17` requests just to hit the limit. 3 of 5 pairs are complete:
+
+| Pair | Idle wait | 200s while hammering | Wait after hammering | Reading |
+|---|---|---|---|---|
+| 1 | 3.7 s | 2 | 3.6 s | Not usable: the hammer arm never got a 429 |
+| 2 | 3.8 s | 1 (after 2 s) | 31.2 s | Mixed: one early 200, then blocked much longer than idle |
+| 3 | 21.2 s | 1 (at once) | 13.6 s | Mixed: one early 200, then blocked |
+| 4 | not reached | not run | not run | Cap reached |
+| 5 | not run | not run | not run | Cap reached |
+
+- Conclusion: inconclusive. The idle wait alone varied from `3.7 s` to `21.2 s`, so a difference after hammering cannot be put down to the rejections. Read E10's "No" for Gemini as unconfirmed. The E10 Groq result is not affected. A clear answer needs a larger cap: 5 pairs at this rate take about 250 requests.
 
 ### E11 — Client comparison on the `tippingpoint chaos` proxy
 - Date: 2026-12-18
