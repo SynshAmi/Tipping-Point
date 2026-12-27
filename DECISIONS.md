@@ -13,6 +13,7 @@ Format: decision · why · rejected alternatives.
 ### D3 — No real LLM providers for experiments
 - **Why:** can't control their rate limiting, results don't repeat, may break terms of service, costs money.
 - **Rejected:** triggering 429s on OpenAI/Gemini. Mock rules follow their documented behavior instead.
+- **Later exception:** E10 and E10b probed the Groq and Gemini free tiers with at most 150 requests per run. No agent fleet runs against them.
 
 ### D4 — Metastable = not recovered within 300 s after burst end
 - **Why:** fixed before experiments so the definition can't be bent to fit results.
