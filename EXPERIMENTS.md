@@ -28,6 +28,7 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | E7 | Does the gateway rescue stuck runs with ≤ 5% overhead? | 3 | logged (FAIL) |
 | E7b | Does gateway v0 with subprocess isolation and fail-fast shed pass E7? | 3 | logged |
 | E7c | Does gateway v0 rescue stuck runs (Config 5) after fixing `httpx` stall? | 3 | logged |
+| E7d | Do the E7b prevention and overhead results hold with the current `httpx2` gateway client? | 3 | logged |
 | E8 | Does the gateway detector catch metastability with 0 false alarms and trigger `auto_protect`? | 3 | logged |
 | E9 | How sensitive is the tipping-point and rescue result to rate-limiter accounting assumptions? | A | logged |
 | E10 | How does a real free-tier provider's rate limiter behave (window, 429 cost, headers)? | B | logged |
@@ -303,6 +304,23 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 | 3 | No | 76.0 s | 16.0 s | 1.0216 | 34656 | 373 |
 
 - Conclusion: **PASS** — `3/3` stuck runs rescued (`0/3` stuck, median recovery `76.0 s` from burst end = `16.0 s` after switch, vs matching sim `78.0 s` = `18.0 s` after switch).
+
+### E7d: E7b direct vs gateway rerun with the `httpx2` client
+- Date: 2026-12-27
+- Status: logged
+- Question: E7b was measured with the old `httpx` gateway client. Do its prevention and overhead results hold with the current `httpx2` client?
+- Config + seed: same as E7b (real HTTP, `sdk_default`, `failed_costs_quota=True`, 80% utilization, burst `0.2` for `10 s` or no burst, `430 s` runs, seeds `1..3`), direct vs gateway `retry_budget`. All 12 runs were done one at a time (`experiments/run_e7d.py`, raw JSONs in `results/real/e7d_*.json`). The E7b files are kept.
+- Prediction: none written before running.
+- Result (means over 3 seeds, throughput over everything after warmup, p95 over completed tasks only):
+
+| Load | Side | Throughput (tasks/s) | p95 (s) | Added p95 (s) | Stuck |
+|---|---|---|---|---|---|
+| Normal | Direct | 16.090 | 5.323 | | 0/3 |
+| Normal | Gateway `retry_budget` | 16.090 | 5.328 | +0.005 | 0/3 |
+| Burst | Direct | 3.618 | 44.191 | | 3/3 |
+| Burst | Gateway `retry_budget` | 15.490 | 5.328 | -38.863 | 0/3 |
+
+- Conclusion: the E7b result holds. The gateway kept 100% of direct throughput at normal load and prevented collapse in 3/3 runs (recovery `16.0 s` in each). The `+0.005 s` is one seed differing by `0.015 s`; the other two seeds were identical. The p95 values move in steps of about `0.015 s`, so treat the added latency as too small for this setup to measure, not as an exact figure. Rescue from a stuck state was not rerun here (see E7c).
 
 ### E8 — Gateway v1 metastability detector and `auto_protect`
 - Date: 2026-12-17
