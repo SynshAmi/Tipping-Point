@@ -35,6 +35,7 @@ Some numbers are only in this file, with no committed data behind them: E9 seeds
 | E9 | How sensitive is the tipping-point and rescue result to rate-limiter accounting assumptions? | A | logged |
 | E10 | How does a real free-tier provider's rate limiter behave (window, 429 cost, headers)? | B | logged |
 | E10b | Do rejections count on the Gemini free tier (more pairs)? | B | logged (inconclusive) |
+| E10c | Do rejections count on Gemini at a steady 2x the limit? | B | planned |
 | E11 | How do 5 real client setups compare on the `tippingpoint chaos` proxy? | D/E | logged |
 | E12 | What is the detector's false-alarm rate over >= 6 h of normal and spiky traffic? | E | logged |
 | E13 | Does Retry-After (fixed 5 s, random 1–10 s, or missing) change whether E2 tips? | E | logged |
@@ -408,6 +409,18 @@ Some numbers are only in this file, with no committed data behind them: E9 seeds
 | 5 | not run | not run | not run | Cap reached |
 
 - Conclusion: inconclusive. The idle wait alone varied from `3.7 s` to `21.2 s`, so a difference after hammering cannot be put down to the rejections. Read E10's "No" for Gemini as unconfirmed. The E10 Groq result is not affected. A clear answer needs a larger cap: 5 pairs at this rate take about 250 requests.
+
+### E10c: Gemini at a steady 2x the limit
+- Date: 2026-12-27
+- Status: planned
+- Question: do rejected requests count against the Gemini free-tier limit?
+- Config: `experiments/run_e10c.py`, `gemini-3.5-flash-lite`, free tier. `30` requests/min (2x the `15 RPM` limit) for 3 minutes, then `90 s` of silence and one last request. 2 runs, `91` requests each.
+- Why this is cleaner than E10b: at 2x the limit, a limiter that counts rejections never gets room again, so successes drop to about zero. One that doesn't count them keeps accepting about `15` per minute.
+- Decision rule (written and committed before any Gemini run; minute 1 is ignored):
+  - **Free:** at least 70% of the limit (`11` or more) succeed in minute 2 and in minute 3.
+  - **Counted:** at most 20% of the limit (`3` or fewer) succeed in minute 2 and in minute 3, and the request after the silence succeeds, so it was not a daily limit.
+  - **Inconclusive:** everything else. Also if under 95% of requests got a 200 or a 429, or if minute 2 or 3 has fewer than 5 rejections.
+  - Both runs must agree. Otherwise the answer is inconclusive.
 
 ### E11 — Client comparison on the `tippingpoint chaos` proxy
 - Date: 2026-12-18
