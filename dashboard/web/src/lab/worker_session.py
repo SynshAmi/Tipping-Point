@@ -1,4 +1,8 @@
-"""Browser Web Worker session adapter using live.LiveRun (no FastAPI/pydantic)."""
+"""Browser Web Worker session using live.LiveRun (no FastAPI/pydantic).
+
+The web app always runs this one, also in local dev. It adds set_provider and the
+limiter fields in replays, which dashboard/server/app.py does not have.
+"""
 
 from dataclasses import replace
 import json
@@ -94,7 +98,7 @@ def _validate_replay(raw_json: str) -> dict[str, Any]:
 
 
 class WorkerSession:
-    """Matches dashboard.server.app._Session protocol over JSON messages."""
+    """Follows the dashboard.server.app._Session protocol, plus set_provider."""
 
     def __init__(self) -> None:
         self.speed: int = DEFAULT_SPEED

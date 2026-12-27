@@ -334,8 +334,9 @@ function Validation() {
               tested. Pacing requests or a shared retry budget kept things healthy.
             </li>
             <li>
-              Once stuck, a shared retry budget recovers fully. Cutting traffic only helps if you
-              cut it hard and then let go.
+              Once stuck, a shared retry budget recovers fully. Cutting traffic hard and then
+              letting go is another way out. A circuit breaker, and load shedding with jittered
+              retry delays, also rescued every stuck run we tested.
             </li>
           </ul>
         </div>

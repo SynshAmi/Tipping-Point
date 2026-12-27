@@ -13,9 +13,11 @@ const ENV_CMDS = [
 const PROBE_CMD =
   "tippingpoint probe \\\n  --base-url https://api.groq.com/openai/v1 \\\n  --model qwen/qwen3.8-27b \\\n  --key-env GROQ_API_KEY \\\n  --out results/probe.csv";
 
-const PROBE_OUTPUT = `P1: {'n_sent': 6, 'reqs_before_429': 1, 'first_429_at_s': 0.84, 'n_429': 3}
-P2: {'idle_times_s': [1.03], 'hammer_times_s': [1.02], 'hammer_200s': [2]} total_reqs: 16
-Inferred closest E9 mode: bucket_free`;
+const PROBE_OUTPUT = `P1: {'n_sent': 42, 'reqs_before_429': 13, 'first_429_at_s': 20.88, 'n_429': 22}
+P2: {'idle_times_s': [3.52, 3.5, 3.52], 'hammer_times_s': [3.5, 3.53, 3.52],
+     'hammer_200s': [1, 1, 1], 'hammer_s': 6.0} total_reqs: 135
+Rejections count against the limit: no
+Closest limiter mode: bucket_free`;
 
 const CHAOS_CMD =
   "tippingpoint chaos \\\n  --mode openai-documented \\\n  --rpm 600 --port 8080 \\\n  --fault burst --at 60 --duration 10 --depth 0.1";
@@ -123,7 +125,9 @@ export function Cli() {
             </li>
             <li>
               <strong>Read the result.</strong> The summary shows how many requests succeeded before
-              throttling, whether hammering delayed recovery, and the closest limiter mode.
+              throttling, whether rejections count, and the closest limiter mode. If the measurements
+              disagree, it says inconclusive. This example ran against the groq-measured fake
+              provider.
               <TerminalBlock commands={[]} output={PROBE_OUTPUT} label="Example probe output" />
             </li>
           </ol>
@@ -180,8 +184,9 @@ export function Cli() {
               <TerminalBlock commands={GATEWAY_CMDS} />
             </li>
             <li>
-              <strong>Turn on the retry budget.</strong> The gateway starts by only forwarding
-              requests, so protection is off until you run this. Run it again after every restart.
+              <strong>Turn on the retry budget.</strong> The gateway starts by forwarding every
+              request, so the budget is off until you run this. Until then it only stops retries of
+              billing errors. Run it again after every restart.
               <TerminalBlock commands={[GATEWAY_PROTECT_CMD]} />
             </li>
             <li>

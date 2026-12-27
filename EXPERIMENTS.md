@@ -1,6 +1,8 @@
 # Experiments
 
-Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the human-readable log.
+Raw data lives in `results/`: CSV files for most experiments (named after the experiment ID), JSON for E1, `results/real/` for the HTTP runs, and PNG for plots. This file is the human-readable log.
+
+Some numbers are only in this file, with no committed data behind them: E9 seeds `11..20` and its `10 s` jitter check, E13's per-second sanity numbers, the probe's `5/5` mock validation, E5's simulation side, and the E7c simulation comparison.
 
 ## Entry template
 ```
@@ -262,7 +264,8 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
   - Direct (`e7_noburst_direct`): mean goodput `16.0919` tasks/s (`16.0459`, `16.2757`, `15.9541`), mean p95 latency `5.3437 s`.
   - Gateway `retry_budget` (`e7_noburst_budget`): mean goodput `12.0568` tasks/s (`6.1405`, `16.2784`, `13.7514`), mean p95 latency `19.6886 s`.
   - Goodput ratio `74.92%` (`25.08%` overhead, fails `>= 95%`), added p95 latency `+14.3449 s` (**FAIL**).
-- Conclusion: **FAIL** — `gateway` v0 improves final goodput (`0.39` vs `0.09` direct) and rescues `2/3` runs in Config 5, but fails both prevention (`3/3` stuck in Config 3, `2/3` stuck in Config 4) and normal-load overhead (`74.92%` goodput, `+14.34 s` p95) because shedding a retry with `429` causes unmodified `sdk_default` clients to sleep `5 s` and retry again rather than failing fast.
+- Conclusion: **FAIL** — `gateway` v0 improves final goodput (`0.39` vs `0.09` direct) and shows no clean rescue in Config 5 (see the note below), but fails both prevention (`3/3` stuck in Config 3, `2/3` stuck in Config 4) and normal-load overhead (`74.92%` goodput, `+14.34 s` p95) because shedding a retry with `429` causes unmodified `sdk_default` clients to sleep `5 s` and retry again rather than failing fast.
+- Note on Config 5: the `2/3` recovered runs are not evidence of rescue. Seed 1 recovered `36 s` after the burst, before the switch at `60 s`, and seed 2 ended at `0.78` of baseline. E7c is the evidence that the gateway rescues stuck runs (`3/3`).
 
 ### E7b — Gateway v0 rerun with subprocess isolation and fail-fast shedding (`x-should-retry: false`)
 - Date: 2026-12-17
@@ -391,7 +394,7 @@ Raw data lives in `results/<ID>.json` and `results/<ID>.png`. This file is the h
 - Date: 2026-12-18
 - Status: logged
 - Question: Under identical workloads against `tippingpoint chaos` (`openai-documented`), how do 5 client setups (`sdk_default`, `sdk_tenacity`, `paced_queue`, `litellm_router`, `gateway`) compare?
-- Config + seed: `experiments/run_e11.py` (needs `pip install -e ".[e11]"`), `180 s` runs, **1 job = 5 sequential LLM calls with a 60 s job deadline**, `80%` utilization, burst `0.1` capacity at `t=60 s` for `10 s`, seeds `1..3`. `openai-documented` at `600 RPM` / `700k TPM`. (`groq-measured` dropped: a `60 s` bucket at `80%` load holds `60 s` of capacity, so a `10–30 s` burst produces `0` `429`s; draining it requires a `>75 s` total blackout.) Stage E extra run: `spend-cap` (`insufficient_quota`) fault at `t=20 s` for `30 s` (`60 s` run, seed `1`).
+- Config + seed: `experiments/run_e11.py` (needs `pip install -e ".[e11]"`), `180 s` runs, **1 job = 5 sequential LLM calls with a 60 s job deadline**, `80%` utilization, burst `0.1` capacity at `t=60 s` for `10 s`, seeds `1..3`. `openai-documented` at `600 RPM` / `700k TPM`. (`groq-measured` dropped: a `60 s` bucket at `80%` load holds `60 s` of capacity, so a `10–30 s` burst produces `0` `429`s; draining it requires a `>75 s` total blackout.) Stage E extra run: `spend-cap` (`insufficient_quota`) fault at `t=20 s` for `30 s` (`60 s` run, seed `1`). The clients, gateway and chaos proxy ran as threads in one process, not in separate processes as D42 recommends.
 - Result (`results/e11_summary.csv`, medians over 3 seeds; recovery reported only when sustained `>= 0.9` at end):
 
 | Preset | Setup | Completed | Abandoned | Att/job | Att/call | Recovery (s) | p95 (s) | Verdict |
